@@ -1,0 +1,1680 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestão de Frota e Telemetria</title>
+<meta name="description" content="Conciliador de deslocamentos e viagens">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* Painel operacional escuro: densidade de informação, números em mono, azul como ação */
+:root{--bg:#0a0b0d;--p1:#111215;--p2:#16181c;--p3:#1c1f24;--bd:#23262c;--bd2:#2e323a;--tx:#e8e9ec;--mu:#8a8f99;--mu2:#5d626c;
+--ac:#3b82f6;--ac2:#2563eb;--ok:#22c55e;--wa:#f59e0b;--er:#ef4444;--pu:#a855f7;--cy:#06b6d4;--pk:#ec4899;
+--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;--sans:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:12.5px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--ac)}
+.mono{font-family:var(--mono)}
+.mu{color:var(--mu)}.mu2{color:var(--mu2)}.ok{color:var(--ok)}.wa{color:var(--wa)}.er{color:var(--er)}.acc{color:var(--ac)}.pu{color:var(--pu)}
+svg.i{width:14px;height:14px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* controles */
+.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--bd2);background:var(--p2);border-radius:5px;cursor:pointer;white-space:nowrap;font-size:12px}
+.btn:hover{border-color:#3d424c;background:var(--p3)}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}.btn.pri:hover{background:var(--ac2)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--mu)}.btn.ghost:hover{color:var(--tx);background:var(--p2)}
+.btn.sm{height:24px;padding:0 8px;font-size:11.5px}
+.btn.dan{color:var(--er)}.btn.on{border-color:var(--ac);color:var(--ac);background:rgba(59,130,246,.1)}
+.btn:focus-visible,.inp:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.btn[disabled]{opacity:.5;cursor:default}
+.inp{height:30px;width:100%;padding:0 9px;background:var(--p1);border:1px solid var(--bd2);border-radius:5px;outline:none}
+.inp:focus{border-color:var(--ac)}
+textarea.inp{height:auto;padding:7px 9px;resize:vertical}
+select.inp{padding-right:4px}
+input[type=date].inp{color-scheme:dark;font-family:var(--mono);font-size:12px}
+.lbl{display:block;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--mu);margin:0 0 4px}
+.chk{width:14px;height:14px;accent-color:var(--ac);cursor:pointer;margin:0}
+.panel{background:var(--p1);border:1px solid var(--bd);border-radius:7px}
+.chip{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font:600 10px/1 var(--mono);letter-spacing:.02em}
+.c-mov{background:rgba(34,197,94,.14);color:var(--ok)}.c-par{background:#262930;color:#b9bdc6}
+.seg{display:flex;gap:6px}.seg .btn{flex:1;justify-content:center;font-size:11px;letter-spacing:.03em}
+.toast{position:fixed;right:18px;bottom:18px;z-index:9999;display:flex;flex-direction:column;gap:8px}
+.toast div{background:var(--p3);border:1px solid var(--bd2);border-left:3px solid var(--ac);padding:9px 14px;border-radius:6px;max-width:380px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.toast div.e{border-left-color:var(--er)}.toast div.s{border-left-color:var(--ok)}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--mu);text-align:center;padding:30px 14px;font-size:12px}
+.empty .ico{width:34px;height:34px;border-radius:50%;border:1px solid var(--bd2);display:grid;place-items:center;color:var(--mu)}
+.spin{width:16px;height:16px;border:2px solid var(--bd2);border-top-color:var(--ac);border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.bar{height:3px;background:#22252b;border-radius:2px;overflow:hidden}.bar i{display:block;height:100%}
+</style>
+</head>
+<body>
+<style>
+/* login */
+#login{min-height:100%;display:grid;place-items:center;padding:24px;background:radial-gradient(900px 500px at 50% -10%,rgba(59,130,246,.12),transparent 60%),var(--bg)}
+.lg-box{width:min(360px,100%)}
+.brand{display:flex;align-items:center;gap:7px;font:700 13px/1 var(--sans);letter-spacing:.18em}
+.brand i{width:7px;height:7px;border-radius:50%;background:var(--ac);box-shadow:0 0 10px var(--ac)}
+.lg-card{padding:26px 24px;margin-top:14px}
+.lg-card h1{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
+.lg-card form{display:grid;gap:12px;margin-top:18px}
+.lg-card .inp{height:38px;font-size:14px}
+.lg-card .btn{height:38px;justify-content:center;font-size:13px}
+.lg-foot{display:flex;justify-content:space-between;margin-top:14px;font-size:11.5px}
+.demo-tag{margin-top:12px;padding:8px 10px;border:1px dashed var(--bd2);border-radius:6px;font-size:11.5px;color:var(--mu)}
+</style>
+<div id="login" class="hide">
+  <div class="lg-box">
+    <div class="brand"><i></i><span class="js-nome">GESTÃO DE FROTA</span></div>
+    <div class="panel lg-card">
+      <h1>Entrar</h1>
+      <div class="mu">Gestão de Frota e Telemetria</div>
+      <form id="lgForm">
+        <div><label class="lbl" for="lgU">Usuário</label><input id="lgU" class="inp" autocomplete="username" required></div>
+        <div><label class="lbl" for="lgS">Senha</label><input id="lgS" class="inp" type="password" autocomplete="current-password" required></div>
+        <button class="btn pri" id="lgBtn">Entrar</button>
+        <div id="lgErr" class="er hide"></div>
+      </form>
+      <form id="paForm" class="hide">
+        <div class="mu" style="margin-top:-6px">Primeiro acesso: crie o administrador do sistema.</div>
+        <div><label class="lbl" for="paN">Seu nome</label><input id="paN" class="inp" autocomplete="name" required></div>
+        <div><label class="lbl" for="paU">Usuário (login)</label><input id="paU" class="inp" autocomplete="username" required></div>
+        <div><label class="lbl" for="paS">Senha (mínimo 6 caracteres)</label><input id="paS" class="inp" type="password" autocomplete="new-password" required></div>
+        <div><label class="lbl" for="paS2">Repita a senha</label><input id="paS2" class="inp" type="password" autocomplete="new-password" required></div>
+        <button class="btn pri" id="paBtn">Criar e entrar</button>
+        <div id="paErr" class="er hide"></div>
+      </form>
+      <div class="demo-tag hide" id="lgDemo">Modo demonstração: sem servidor configurado, o app roda com dados fictícios. Entre com qualquer usuário e senha.</div>
+    </div>
+    <div class="lg-foot mu"><span>Acesso restrito a usuários autorizados</span><a href="#" id="lgPriv">Política de Privacidade</a></div>
+    <div class="lg-foot"><a href="#" id="lgSrv" class="mu">Configurar servidor</a></div>
+  </div>
+</div>
+
+<style>
+/* estrutura do app */
+#app{display:grid;grid-template-columns:152px 1fr;height:100vh}
+#app.col{grid-template-columns:48px 1fr}
+#side{background:var(--bg);border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
+#side .brand{height:26px;padding:0 10px;margin-top:4px;font-size:10px;letter-spacing:.06em;white-space:nowrap;overflow:hidden}
+#side .brand span{overflow:hidden;text-overflow:ellipsis}
+#nav{display:flex;flex-direction:column;gap:1px;padding:6px 4px}
+#nav a{display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:5px;color:#c3c6cd;text-decoration:none;font-size:12px;white-space:nowrap;overflow:hidden}
+#nav a:hover{background:var(--p2)}
+#nav a.on{background:#1a1d22;color:#fff;box-shadow:inset 2px 0 0 var(--ac)}
+.sfoot{margin-top:auto;padding:6px;border-top:1px solid var(--bd)}
+.ubox{display:flex;align-items:center;gap:7px;padding:6px;border-radius:6px;background:var(--p1);border:1px solid var(--bd)}
+.ubox b{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ubox small{font-size:9.5px;color:var(--mu);letter-spacing:.05em}
+#app.col #nav a span,#app.col .brand span,#app.col .ubox div,#app.col .sfoot .rc span{display:none}
+#app.col #nav a{justify-content:center}
+#app.col .ubox{justify-content:center;flex-direction:column}
+#top{height:28px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:8px;padding:0 8px;background:var(--bg)}
+#body{display:flex;flex-direction:column;min-height:0}
+#main{flex:1;overflow:auto;padding:10px}
+.psel{white-space:nowrap;display:flex;align-items:center;gap:7px;height:22px;padding:0 8px;border:1px solid var(--bd2);background:var(--p1);border-radius:5px;cursor:pointer;font-size:11.5px}
+.psel b{font-family:var(--mono);font-size:11px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--mu2);flex:none}.dot.on{background:var(--ok);box-shadow:0 0 6px rgba(34,197,94,.6)}.dot.idle{background:var(--wa)}
+.pdrop{position:absolute;top:30px;left:150px;z-index:1000;width:320px;max-height:60vh;display:flex;flex-direction:column;background:var(--p2);border:1px solid var(--bd2);border-radius:7px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+.pdrop .list{overflow:auto;padding:4px}
+.pdrop .it{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:5px;cursor:pointer}
+.pdrop .it:hover,.pdrop .it.on{background:var(--p3)}
+.pdrop .it b{font-family:var(--mono);font-size:11.5px;width:70px}
+.tr{margin-left:auto;display:flex;align-items:center;gap:6px}
+.tr .btn{height:22px;font-size:11px;padding:0 8px}
+.sep{width:1px;height:16px;background:var(--bd2)}
+.demo-bar{background:rgba(245,158,11,.1);color:var(--wa);font-size:11px;padding:3px 10px;border-bottom:1px solid rgba(245,158,11,.25)}
+@media(max-width:600px){#pOp,.tr .bt{display:none}.tr{gap:2px}}
+@media(max-width:900px){#app{grid-template-columns:48px 1fr}#nav a span,.brand span,.ubox div,.sfoot .rc span{display:none}#nav a{justify-content:center}.tr .lbx{display:none}}
+/* cabeçalho de página e cartões de indicador */
+.ph{display:flex;align-items:flex-start;gap:8px;margin:2px 0 10px}
+.ph h2{font-size:14px;margin:0;display:flex;align-items:center;gap:7px}
+.ph p{margin:2px 0 0;color:var(--mu);font-size:11.5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;margin-bottom:10px}
+.kpi{padding:2px 4px}
+.kpi small{display:block;color:var(--mu);font-size:10.5px}
+.kpi b{font:600 15px/1.3 var(--mono)}
+.kbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border:1px solid var(--bd);border-radius:7px;background:var(--p1);margin-bottom:10px}
+.kbox>div{padding:9px 10px;border-right:1px solid var(--bd)}.kbox>div:last-child{border-right:0}
+.kbox small{display:flex;align-items:center;gap:5px;color:var(--mu);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+.kbox b{display:block;font:600 17px/1.35 var(--mono)}
+.kbox em{font-style:normal;font-size:10.5px;color:var(--mu)}
+.delta{font:600 10px var(--mono);margin-left:4px}
+.filters{padding:10px;margin-bottom:10px;display:grid;gap:10px}
+.frow{display:grid;gap:10px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--bd);margin-bottom:10px}
+.tabs a{display:flex;align-items:center;gap:6px;padding:7px 10px;color:var(--mu);text-decoration:none;font-size:11.5px;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
+.tabs a.on{color:var(--tx);border-color:var(--ac)}
+.tabs a:hover{color:var(--tx)}
+/* tabelas */
+table.t{width:100%;border-collapse:collapse;font-size:11.5px}
+.t th{position:sticky;top:0;background:var(--p1);z-index:2;text-align:left;font-weight:500;color:var(--mu);font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;padding:6px 6px;border-bottom:1px solid var(--bd);white-space:nowrap}
+.t td{padding:4px 6px;border-bottom:1px solid #1a1c21;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t tbody tr:hover td{background:#14161a}
+.t td.n,.t th.n{text-align:right;font-family:var(--mono)}
+.t td.m{font-family:var(--mono)}
+.t tr.sel td{background:rgba(59,130,246,.09)}
+.t tr.grp td{background:#0e0f12;color:var(--ac);font:600 11px var(--mono);cursor:pointer;padding:5px 6px}
+.t tr.grp td small{color:var(--mu);font-family:var(--sans);font-weight:400;margin-left:4px}
+.scroll{overflow:auto}
+/* modal */
+.mbg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:2000;display:grid;place-items:center;padding:16px}
+.modal{width:min(560px,100%);max-height:92vh;display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--bd2);border-radius:9px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.modal.lg{width:min(860px,100%)}
+.mh{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--bd)}
+.mh h3{margin:0;font-size:13.5px}
+.mb{padding:14px;overflow:auto;display:grid;gap:12px}
+.mf{display:flex;gap:8px;justify-content:flex-end;padding:10px 14px;border-top:1px solid var(--bd)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:600px){.g2,.g3{grid-template-columns:1fr}}
+.leaflet-container{background:#0f1114;font-family:var(--sans)}
+.leaflet-control-zoom a{background:var(--p2)!important;color:var(--tx)!important;border-color:var(--bd2)!important}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--p2);color:var(--tx)}
+.leaflet-control-attribution{background:rgba(10,11,13,.7)!important;color:var(--mu2)!important;font-size:9px}
+.leaflet-control-attribution a{color:var(--mu)!important}
+.mapsw{position:absolute;top:8px;right:8px;z-index:500;display:flex;background:var(--p2);border:1px solid var(--bd2);border-radius:5px;padding:2px}
+.mapsw button{border:0;background:none;padding:3px 7px;font-size:10.5px;border-radius:4px;cursor:pointer;color:var(--mu)}
+.mapsw button.on{background:var(--ac);color:#fff}
+</style>
+<div id="app" class="hide">
+  <aside id="side">
+    <div class="brand"><i></i><span class="js-nome">FROTA</span></div>
+    <nav id="nav"></nav>
+    <div class="sfoot">
+      <div class="ubox"><svg class="i"><use href="#i-user"/></svg><div><b id="uNome">—</b><small id="uPerfil">—</small></div><button class="btn ghost sm" id="btnSair2" title="Sair" style="margin-left:auto;padding:0 4px"><svg class="i"><use href="#i-out"/></svg></button></div>
+      <button class="btn ghost sm rc" id="btnCol" style="margin-top:4px;width:100%;justify-content:flex-start"><svg class="i"><use href="#i-sidebar"/></svg><span>Recolher</span></button>
+    </div>
+  </aside>
+  <div id="body">
+    <div id="sascarBar" class="demo-bar hide">A Sascar ainda não está conectada, por isso o app está sem dados. <a href="#" id="sascarLink" style="color:inherit;font-weight:600">Conectar agora</a></div>
+    <div id="demoBar" class="demo-bar hide">Modo demonstração — dados fictícios gerados no navegador. Configure o servidor (Apps Script) para usar os dados reais da Sascar.</div>
+    <header id="top">
+      <div class="psel" id="psel"><span class="dot" id="pDot"></span><b id="pPlaca">—</b><span class="mu" id="pOp"></span><svg class="i" style="width:11px"><use href="#i-down"/></svg></div>
+      <div class="tr">
+        <span class="mu lbx" id="syncTxt" style="font-size:10.5px"></span>
+        <button class="btn ghost" id="btnAuto" title="Atualizar a cada 60 s"><svg class="i"><use href="#i-refresh"/></svg><span class="bt">Auto</span></button>
+        <button class="btn ghost hide" id="btnAdm" title="Administração"><svg class="i"><use href="#i-gear"/></svg><span class="bt">Admin</span></button>
+        <button class="btn pri" id="btnProc"><svg class="i"><use href="#i-play"/></svg><span class="bt">Processar</span></button>
+        <span class="sep"></span>
+        <span class="lbx" style="display:flex;align-items:center;gap:5px;font-size:11px"><svg class="i"><use href="#i-user"/></svg><b id="uNome2"></b></span>
+        <button class="btn ghost" id="btnSair"><svg class="i"><use href="#i-out"/></svg><span class="bt">Sair</span></button>
+      </div>
+    </header>
+    <main id="main"></main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<div id="mroot"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></symbol>
+<symbol id="i-act" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l2.5-2.5a4 4 0 0 0 5-5L14 2z" transform="scale(.9) translate(1 1)"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8"/><path d="M21 4v5h-5M3 20v-5h5"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+<symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></symbol>
+<symbol id="i-truck" viewBox="0 0 24 24"><path d="M2 6h11v10H2zM13 10h4l4 4v2h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+<symbol id="i-fuel" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 8h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V9l-3-3"/></symbol>
+<symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 13l4-5"/></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></symbol>
+<symbol id="i-curve" viewBox="0 0 24 24"><path d="M4 20c0-8 4-8 8-8s8 0 8-8"/><path d="M4 12c0-4 2-6 6-6M14 18c4 0 6-2 6-6"/></symbol>
+<symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 17l4-6 4 3 4-8 6 9"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+<symbol id="i-pedal" viewBox="0 0 24 24"><path d="M5 4v16M10 6v12M15 4v16M20 8v8"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a6 6 0 0 1 4 6.5"/></symbol>
+<symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></symbol>
+<symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 18V6M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11" r="2"/></symbol>
+<symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5M4 9v11h16V9M3 9h18M9 20v-6h6v6"/></symbol>
+<symbol id="i-tire" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></symbol>
+<symbol id="i-hist" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7M8 21v-7h8v7"/></symbol>
+<symbol id="i-stack" viewBox="0 0 24 24"><path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+</svg>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* ============================================================
+ *  MODO DEMONSTRAÇÃO — gera uma frota fictícia no navegador
+ *  e responde às mesmas ações da API do Apps Script.
+ * ============================================================ */
+function criarDemo() {
+  let seed = 20261210;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const ri = (a, b) => Math.floor(a + rnd() * (b - a + 1));
+  const rf = (a, b) => a + rnd() * (b - a);
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const hav = (a, b) => { const R = 6371, r = x => x * Math.PI / 180, dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  const MIN = 60000, H = 3600000, D = 86400000;
+  const agora = Date.now();
+
+  const cidades = [['Barretos/SP', -20.557, -48.567], ['Bebedouro/SP', -20.949, -48.479], ['Colina/SP', -20.713, -48.541], ['Olímpia/SP', -20.737, -48.915], ['Guaíra/SP', -20.318, -48.311], ['Jaboticabal/SP', -21.255, -48.322], ['Ribeirão Preto/SP', -21.177, -47.81], ['Sertãozinho/SP', -21.137, -47.99], ['Pontal/SP', -21.022, -48.037], ['Orlândia/SP', -20.72, -47.886], ['Pitangueiras/SP', -21.01, -48.221], ['Monte Azul Paulista/SP', -20.907, -48.641], ['Viradouro/SP', -20.873, -48.297], ['Morro Agudo/SP', -20.731, -48.058]]
+    .map(c => ({ nome: c[0], lat: c[1], lng: c[2] }));
+  const cidadeDe = p => { let m = null, d = 1e9; cidades.forEach(c => { const x = hav(p, c); if (x < d) { d = x; m = c; } }); return d < 45 ? m.nome : p.lat.toFixed(4) + ', ' + p.lng.toFixed(4); };
+
+  const pois = [
+    ['P01', 'Frigorífico Boa Vista', 'Cliente', -20.5482, -48.5751, 700, true, true],
+    ['P02', 'Base Matriz', 'Base', -21.1689, -47.8302, 500, true, true],
+    ['P03', 'Granja Santa Clara', 'Granja', -20.9611, -48.4602, 600, true, false],
+    ['P04', 'Granja Três Irmãos', 'Granja', -20.7255, -48.5236, 600, true, false],
+    ['P05', 'Granja Recanto Verde', 'Granja', -20.7514, -48.8907, 600, true, false],
+    ['P06', 'Granja Água Limpa', 'Granja', -20.3302, -48.2899, 600, true, false],
+    ['P07', 'Armazém Sertãozinho', 'Armazém', -21.1475, -47.9733, 600, true, false],
+    ['P08', 'Usina Pontal', 'Usina', -21.0388, -48.0566, 800, true, false],
+    ['P09', 'Cooperativa Orlândia', 'CD', -20.7302, -47.8711, 600, true, false],
+    ['P10', 'Posto Rodovia 322', 'Posto', -21.0019, -48.2366, 400, true, false],
+    ['P11', 'Oficina Diesel Centro', 'Oficina', -21.1902, -47.7901, 400, true, false],
+    ['P12', 'Hotel Estrada', 'Hotel', -21.2471, -48.3318, 400, false, false]
+  ].map(p => ({ id: p[0], nome: p[1], categoria: p[2], lat: p[3], lng: p[4], raio: p[5], ativo: p[6] ? 'SIM' : '', ancora: p[7] ? 'SIM' : '', obs: '' }));
+  const poi = id => pois.find(p => p.id === id);
+
+  const ops = {
+    'Barretos - Frango': { anc: 'P01', dest: ['P03', 'P04', 'P05', 'P06'], frete: 4.2 },
+    'Ribeirão - Grãos': { anc: 'P02', dest: ['P07', 'P08', 'P09'], frete: 6.8 }
+  };
+  const nomes = ['CARLOS EDUARDO MENDES', 'ROBERTO ALVES DA SILVA', 'MARCOS VINICIUS PRADO', 'JOSE APARECIDO LIMA', 'ANDERSON LUIZ FERREIRA', 'PAULO HENRIQUE COSTA', 'RAFAEL AUGUSTO NUNES', 'LUCAS GABRIEL MOREIRA', 'EDSON PEREIRA ROCHA', 'FABIO JUNIOR TEIXEIRA', 'WAGNER SOUZA CAMPOS'];
+  const motoristas = nomes.map((n, i) => ({ idMotorista: String(1001 + i), nome: n, documento: '', telefone: '', ativo: 'SIM' }));
+  const frota = [
+    ['RKT4A21', 'Barretos - Frango', 'Cavalo', 0, 1], ['SGB7C35', 'Barretos - Frango', 'Cavalo', 2, 3], ['QWE2F18', 'Barretos - Frango', 'Truck', 4, 4],
+    ['FTR9H02', 'Barretos - Frango', 'Truck', 5, 5], ['MNB3J77', 'Barretos - Frango', 'Cavalo', 6, 6],
+    ['PLK8D40', 'Ribeirão - Grãos', 'Cavalo', 7, 7], ['ZXC5G63', 'Ribeirão - Grãos', 'Cavalo', 8, 9], ['HJU1K94', 'Ribeirão - Grãos', 'Truck', 10, 10]
+  ];
+  const veiculos = frota.map((f, i) => ({ idVeiculo: String(5000 + i), placa: f[0], descricao: '', operacao: f[1], categoria: f[2], ativo: 'SIM', odometro: ri(180000, 1100000), _mot: [nomes[f[3]], nomes[f[4]]] }));
+
+  const eventos = [], viagens = [], telemetria = [], faixas = {}, abast = [], trilhas = {};
+  const curva = (a, b, n) => {
+    const mx = (a.lat + b.lat) / 2 + rf(-.04, .04), my = (a.lng + b.lng) / 2 + rf(-.04, .04), out = [];
+    for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t; out.push({ lat: u * u * a.lat + 2 * u * t * mx + t * t * b.lat + rf(-.002, .002) * (i && i < n), lng: u * u * a.lng + 2 * u * t * my + t * t * b.lng + rf(-.002, .002) * (i && i < n) }); }
+    return out;
+  };
+  const telCats = [['Arrancadas', 235, 'Arrancada Brusca', 'Médio', 34], ['Velocidade', 229, 'Excesso de velocidade rodovia', '', 26], ['Marcha Lenta', 232, 'Marcha lenta excessiva', 'Baixo', 8], ['Banguela', 237, 'Banguela', 'Alto', 7], ['Curvas', 215, 'Curva — força G média', 'Médio', 8], ['Freadas', 236, 'Freada Brusca', 'Alto', 6], ['Embreagem', 234, 'Pé na embreagem', 'Baixo', 6], ['RPM Alto', 227, 'Excesso de rotação', 'Médio', 5]];
+  const telPeso = telCats.reduce((s, c) => s + c[4], 0);
+
+  veiculos.forEach((v, vi) => {
+    const op = ops[v.operacao];
+    const anc = poi(op.anc);
+    let t = new Date(agora - 46 * D); t.setHours(ri(4, 7), ri(0, 59), 0, 0); t = t.getTime();
+    let odom = v.odometro - ri(9000, 14000);
+    let litrosDesde = 0, ultAbast = odom;
+    const descuidado = vi === 1 || vi === 6 ? 2.2 : (vi === 3 ? 0.6 : 1);
+    const add = (tipo, dur, o, de, km, extra) => {
+      const ev = Object.assign({ id: v.idVeiculo + '-' + t, idVeiculo: v.idVeiculo, placa: v.placa, tipo: tipo, motorista: extra.mot, inicio: t, fim: t + dur, durMin: Math.round(dur / MIN), km: km, motMin: tipo === 'MOV' ? Math.round(dur / MIN) - ri(0, 2) : Math.min(Math.round(dur / MIN), ri(3, 25)), odomIni: Math.round(odom), odomFim: Math.round(odom + km), origem: o, destino: de, lat: '', lng: '', poiId: '', classe: '', viagemId: '' }, extra.ev || {});
+      if (tipo === 'PAR') ev.classe = ev.durMin < 40 ? 'PARADA CURTA' : (ev.durMin < 300 ? 'REFEIÇÃO/ESPERA' : 'LONGA DURAÇÃO');
+      eventos.push(ev); t += dur; odom += km;
+      return ev;
+    };
+    const mover = (a, b, mot, nomeA, nomeB) => {
+      const km = Math.round(hav(a, b) * rf(1.18, 1.32) * 10) / 10;
+      const dur = Math.round(km / rf(48, 62) * 60) * MIN + ri(2, 8) * MIN;
+      const pts = curva(a, b, 26);
+      const ev = add('MOV', dur, nomeA, nomeB, km, { mot: mot, ev: { lat: a.lat, lng: a.lng } });
+      trilhas[ev.id] = pts.map(p => p.lat.toFixed(4) + ',' + p.lng.toFixed(4)).join(';');
+      // telemetria
+      const n = Math.round(rf(0, 3.2) * descuidado * km / 60);
+      for (let k = 0; k < n; k++) {
+        let x = rf(0, telPeso), c = telCats[0];
+        for (const cc of telCats) { if (x < cc[4]) { c = cc; break; } x -= cc[4]; }
+        const f = rnd(), pi = Math.min(pts.length - 1, Math.floor(f * pts.length));
+        const velRef = c[0] === 'Velocidade' ? 80 : 0, velMax = c[0] === 'Velocidade' ? ri(86, 104) : ri(18, 88);
+        const sev = c[3] || (velMax > 96 ? 'Alto' : (velMax > 88 ? 'Médio' : 'Baixo'));
+        telemetria.push({ id: ev.id + '-' + k, idVeiculo: v.idVeiculo, placa: v.placa, motorista: rnd() < .12 ? '' : mot, ts: ev.inicio + Math.round(f * dur), idEvento: c[1], categoria: c[0], descricao: c[2], severidade: sev, velMax: velMax, velRef: velRef, duracaoS: ri(2, 40), lat: pts[pi].lat, lng: pts[pi].lng });
+      }
+      // faixas de rpm
+      const dia = Number(new Date(ev.inicio).toLocaleDateString('sv').replace(/-/g, ''));
+      const fid = dia + '|' + v.placa;
+      const fx = faixas[fid] || (faixas[fid] = { id: fid, data: dia, placa: v.placa, motorista: mot, azulMin: 0, verdeMin: 0, amarelaMin: 0, vermelhaMin: 0, lentaMin: 0 });
+      const m = dur / MIN, vr = rf(.01, .05) * descuidado, am = rf(.08, .16) * descuidado, az = rf(.08, .18);
+      fx.vermelhaMin += m * vr; fx.amarelaMin += m * am; fx.azulMin += m * az; fx.verdeMin += m * (1 - vr - am - az); fx.lentaMin += rf(3, 14) * descuidado;
+      litrosDesde += km / rf(2.4, 3.1) * (descuidado > 1 ? 1.08 : 1);
+      if (odom - ultAbast > rf(650, 900)) { abast.push({ id: 'A' + abast.length, ts: t, placa: v.placa, litros: Math.round(litrosDesde), valor: Math.round(litrosDesde * 6.19 * 100) / 100, odometro: Math.round(odom) }); litrosDesde = 0; ultAbast = odom; }
+      return ev;
+    };
+    const parar = (p, nome, dur, mot, poiId) => add('PAR', dur, nome, nome, 0, { mot: mot, ev: { lat: p.lat, lng: p.lng, poiId: poiId || '' } });
+
+    let dia = -1, mot = v._mot[0];
+    while (t < agora - 2 * H) {
+      const d = new Date(t);
+      if (d.getDate() !== dia) { dia = d.getDate(); mot = v._mot[dia % 2]; }
+      const ehDomingo = d.getDay() === 0;
+      // espera na âncora
+      const espera = ehDomingo && rnd() < .7 ? ri(14, 26) * H : (d.getHours() >= 21 || d.getHours() < 4 ? ri(5, 9) * H : ri(35, 210) * MIN);
+      const ePar = parar(anc, anc.nome, espera, mot, anc.id);
+      if (t > agora - 2 * H) break;
+      const vg = { espera: ePar, evs: [] };
+      // ida
+      const dest = poi(pick(op.dest));
+      let atual = anc, atualNome = anc.nome;
+      if (rnd() < .22) { // parada curta no caminho
+        const meio = { lat: (anc.lat + dest.lat) / 2 + rf(-.03, .03), lng: (anc.lng + dest.lng) / 2 + rf(-.03, .03) };
+        const posto = poi('P10'), usaPosto = v.operacao === 'Ribeirão - Grãos' && rnd() < .5;
+        const alvo = usaPosto ? posto : meio, nm = usaPosto ? posto.nome : cidadeDe(meio);
+        vg.evs.push(mover(atual, alvo, mot, atualNome, nm));
+        vg.evs.push(parar(alvo, nm, ri(12, 38) * MIN, mot, usaPosto ? posto.id : ''));
+        atual = alvo; atualNome = nm;
+      }
+      vg.evs.push(mover(atual, dest, mot, atualNome, dest.nome));
+      vg.evs.push(parar(dest, dest.nome, ri(55, 190) * MIN, mot, dest.id));
+      // volta (às vezes pernoite fora, na operação de grãos)
+      if (v.operacao === 'Ribeirão - Grãos' && rnd() < .12) {
+        const jab = cidades.find(c => c.nome === 'Jaboticabal/SP'); const pt = { lat: jab.lat + .004, lng: jab.lng - .003 };
+        vg.evs.push(mover(dest, pt, mot, dest.nome, jab.nome));
+        vg.evs.push(parar(pt, jab.nome, ri(7, 10) * H, mot, ''));
+        vg.evs.push(mover(pt, anc, mot, jab.nome, anc.nome));
+      } else vg.evs.push(mover(dest, anc, mot, dest.nome, anc.nome));
+      if (rnd() < .04 && v.operacao === 'Ribeirão - Grãos') { const of = poi('P11'); vg.evs.push(parar(anc, anc.nome, 20 * MIN, mot, anc.id)); vg.evs.push(mover(anc, of, mot, anc.nome, of.nome)); vg.evs.push(parar(of, of.nome, ri(3, 7) * H, mot, of.id)); vg.evs.push(mover(of, anc, mot, of.nome, anc.nome)); vg.manut = true; }
+      vg.chegada = t;
+      // viagem (as últimas ~30 h ficam sem conciliar, como acontece de verdade)
+      if (t < agora - 30 * H && rnd() > .04) {
+        const espId = 'V' + ePar.id;
+        viagens.push({ id: espId, placa: v.placa, tipo: 'Espera', operacao: v.operacao, modalidade: '', rota: anc.nome, inicio: ePar.inicio, fim: ePar.fim, km: 0, kmIni: ePar.odomIni, kmFim: ePar.odomFim, movMin: 0, parMin: ePar.durMin, cte: '', valorCte: '', receita: 0, motorista: ePar.motorista, eventos: ePar.id, origem: 'AUTO', obs: '' });
+        ePar.viagemId = espId;
+        const evs = vg.evs, movs = evs.filter(e => e.tipo === 'MOV'), pars = evs.filter(e => e.tipo === 'PAR');
+        const km = Math.round(movs.reduce((s, e) => s + e.km, 0) * 10) / 10;
+        const paradas = []; pars.forEach(p => { if ((p.durMin >= 40 || p.poiId) && paradas[paradas.length - 1] !== p.origem) paradas.push(p.origem); });
+        const temCte = !vg.manut && rnd() < .86;
+        const valor = temCte ? Math.round(km * op.frete * rf(.92, 1.12) * 100) / 100 : '';
+        const id = 'V' + evs[0].id;
+        viagens.push({ id: id, placa: v.placa, tipo: vg.manut ? 'Manutenção' : 'Produtiva', operacao: v.operacao, modalidade: 'Bate e Volta', rota: [anc.nome].concat(paradas).concat([anc.nome]).join(' → '), inicio: evs[0].inicio, fim: t, km: km, kmIni: evs[0].odomIni, kmFim: Math.round(odom), movMin: movs.reduce((s, e) => s + e.durMin, 0), parMin: pars.reduce((s, e) => s + e.durMin, 0), cte: temCte ? String(ri(3400000, 3499999)) : '', valorCte: valor, receita: valor || 0, motorista: mot, eventos: evs.map(e => e.id).join(','), origem: 'AUTO', obs: '' });
+        evs.forEach(e => e.viagemId = id);
+      }
+    }
+    // estado atual do veículo
+    const ult = eventos.filter(e => e.placa === v.placa).pop();
+    v.odometro = Math.round(odom);
+    v.ultimaPosicao = vi === 7 ? agora - 3.2 * D : agora - ri(1, 9) * MIN;
+    v.lat = ult.tipo === 'PAR' ? ult.lat : anc.lat + rf(-.001, .001); v.lng = ult.tipo === 'PAR' ? ult.lng : anc.lng + rf(-.001, .001);
+    if (vi === 2 || vi === 4) { v.lat = anc.lat + .001; v.lng = anc.lng - .001; }
+    v.velocidade = 0; v.ignicao = 0; v.motorista = mot; v.cidade = cidadeDe(v); v.uf = 'SP';
+    v.odomTravado = vi === 5 ? 'SIM' : '';
+    delete v._mot;
+  });
+
+  /* Manutenção */
+  const tipos = [['T1', 'Troca de Óleo Motor', 'Motor'], ['T2', 'Filtros de Combustível', 'Motor'], ['T3', 'Freios', 'Freios'], ['T4', 'Alinhamento', 'Pneus'], ['T5', 'Calibração', 'Pneus'], ['T6', 'Lubrificação', 'Lubrificação'], ['T7', 'Revisão Elétrica', 'Elétrica']]
+    .map(t => ({ id: t[0], nome: t[1], categoria: t[2], tipo: 'PREVENTIVA' }));
+  const intervalos = [['I1', 'T1', '*', 20000, ''], ['I2', 'T2', '*', 30000, ''], ['I3', 'T3', '*', 40000, ''], ['I4', 'T4', '*', 25000, ''], ['I5', 'T5', '*', '', 15], ['I6', 'T6', '*', '', 30], ['I7', 'T7', '*', '', 90], ['I8', 'T1', 'Truck', 15000, '']]
+    .map(i => ({ id: i[0], tipoId: i[1], aplicaA: i[2], km: i[3], dias: i[4] }));
+  const os = [];
+  const hoje0 = new Date(); hoje0.setHours(0, 0, 0, 0);
+  veiculos.forEach((v, vi) => {
+    const plano = [['T1', vi === 0 ? 1.4 : rf(.1, 1.02)], ['T3', vi === 3 ? 1.12 : rf(.05, .98)], ['T2', rf(.1, .9)]];
+    if (vi % 3 === 0) plano.push(['T5', null]);
+    if (vi % 4 === 1) plano.push(['T6', null]);
+    plano.forEach(([tid, frac]) => {
+      const tp = tipos.find(t => t.id === tid);
+      const it = intervalos.find(i => i.tipoId === tid && i.aplicaA === v.categoria) || intervalos.find(i => i.tipoId === tid && i.aplicaA === '*');
+      if (it.km) {
+        const kmU = Math.round(v.odometro - Number(it.km) * frac);
+        os.push({ id: 'O' + os.length, placa: v.placa, tipoId: tid, servico: tp.nome, tipo: 'PREVENTIVA', status: 'Agendado', kmUltimo: kmU, dataUltimo: agora - Math.round(frac * 60) * D, kmProxima: kmU + Number(it.km), dataProxima: '', kmBaixa: '', dataBaixa: '', custo: '', oficina: '', obs: '' });
+      } else {
+        const ult = hoje0.getTime() - ri(2, Number(it.dias) - 1) * D;
+        os.push({ id: 'O' + os.length, placa: v.placa, tipoId: tid, servico: tp.nome, tipo: 'PREVENTIVA', status: 'Agendado', kmUltimo: v.odometro - ri(500, 3000), dataUltimo: ult, kmProxima: '', dataProxima: ult + Number(it.dias) * D, kmBaixa: '', dataBaixa: '', custo: '', oficina: '', obs: '' });
+      }
+    });
+    for (let k = 0; k < ri(2, 5); k++) {
+      const tp = pick(tipos), quando = agora - ri(8, 170) * D;
+      os.push({ id: 'O' + os.length, placa: v.placa, tipoId: tp.id, servico: tp.nome, tipo: rnd() < .25 ? 'CORRETIVA' : 'PREVENTIVA', status: 'Concluído', kmUltimo: '', dataUltimo: '', kmProxima: '', dataProxima: '', kmBaixa: Math.round(v.odometro - (agora - quando) / D * 210), dataBaixa: quando, custo: ri(180, 4200), oficina: pick(['Oficina Diesel Centro', 'Concessionária', 'Oficina própria']), obs: '' });
+    }
+  });
+  const pneus = [];
+  const posCav = ['DE', 'DD', 'TEE', 'TEI', 'TDE', 'TDI'];
+  veiculos.forEach((v, vi) => posCav.forEach((p, k) => {
+    const rodado = ri(12000, 115000);
+    pneus.push({ id: 'N' + pneus.length, fogo: String(1200 + vi * 10 + k), marca: pick(['Michelin', 'Bridgestone', 'Pirelli', 'Goodyear']), medida: '295/80 R22.5', placa: v.placa, posicao: p, kmInstalacao: v.odometro - rodado, dataInstalacao: agora - Math.round(rodado / 210) * D, vidaKm: 120000, sulcoMm: Math.max(2, Math.round(16 - rodado / 9000)), status: 'Rodando', obs: '' });
+  }));
+  for (let k = 0; k < 4; k++) pneus.push({ id: 'N' + pneus.length, fogo: String(1900 + k), marca: 'Michelin', medida: '295/80 R22.5', placa: '', posicao: '', kmInstalacao: '', dataInstalacao: '', vidaKm: 120000, sulcoMm: k < 2 ? 16 : 11, status: k < 2 ? 'Estoque' : 'Recapagem', obs: '' });
+
+  const fretes = [{ id: 'F1', operacao: 'Barretos - Frango', origem: 'Frigorífico Boa Vista', destino: 'Granja', valor: 980 }];
+  const kmDia = {};
+  eventos.forEach(e => { if (e.tipo === 'MOV' && e.inicio > agora - 30 * D) kmDia[e.placa] = (kmDia[e.placa] || 0) + e.km; });
+  Object.keys(kmDia).forEach(k => kmDia[k] = Math.round(kmDia[k] / 30 * 10) / 10);
+
+  let ultimaSync = agora - 40000;
+  const per = (l, c, r) => l.filter(x => (!r.de || x[c] >= r.de) && (!r.ate || x[c] <= r.ate) && (!r.placa || r.placa === 'all' || x.placa === r.placa));
+  const copia = o => JSON.parse(JSON.stringify(o));
+  const salvar = (lista, obj, ch) => { ch = ch || 'id'; if (!obj[ch]) { obj[ch] = 'X' + Date.now().toString(36) + Math.floor(rnd() * 1000); lista.push(obj); } else { const i = lista.findIndex(x => String(x[ch]) === String(obj[ch])); if (i >= 0) Object.assign(lista[i], obj); else lista.push(obj); } return obj; };
+  const remover = (lista, id) => { const i = lista.findIndex(x => String(x.id) === String(id)); if (i >= 0) lista.splice(i, 1); return true; };
+
+  const A = {
+    login: r => ({ token: 'demo', usuario: r.usuario || 'demo', nome: (r.usuario || 'Demo').replace(/^./, c => c.toUpperCase()), perfil: 'OPERADOR' }),
+    bootstrap: () => ({ nome: 'Gestão de Frota', veiculos: veiculos, motoristas: motoristas, pois: pois, fretes: fretes, params: { CURTA_MAX: 40, LONGA_MIN: 300, ATENCAO_KM: 5000, ATENCAO_DIAS: 15, ODOM_DESATUALIZADO_H: 48 }, ultimaSync: ultimaSync }),
+    eventos: r => per(eventos, 'inicio', r),
+    trilhas: r => { const o = {}; (r.ids || []).forEach(id => o[id] = trilhas[id] || ''); return o; },
+    viagens: r => per(viagens, 'inicio', r),
+    telemetria: r => per(telemetria, 'ts', r),
+    faixas: r => Object.values(faixas).filter(f => f.data >= r.dataDe && f.data <= r.dataAte),
+    abastecimentos: r => per(abast, 'ts', r),
+    manutencao: () => ({ os: os, tipos: tipos, intervalos: intervalos, pneus: pneus, kmDia: kmDia }),
+    salvarPoi: r => salvar(pois, r.poi),
+    excluirPoi: r => remover(pois, r.id),
+    salvarViagem: r => {
+      const v = r.viagem;
+      if (!v.id) {
+        const ids = new Set(r.eventIds.map(String));
+        const sel = eventos.filter(e => ids.has(String(e.id)));
+        const oc = sel.find(e => e.viagemId && e.viagemId !== '0');
+        if (oc) throw new Error('Um dos eventos já está em outra viagem. Exclua aquela viagem primeiro.');
+        v.id = 'M' + Date.now(); v.origem = 'MANUAL'; v.eventos = sel.map(e => e.id).join(',');
+        sel.forEach(e => e.viagemId = v.id);
+        viagens.push(v);
+      } else Object.assign(viagens.find(x => x.id === v.id), v);
+      return v;
+    },
+    atualizarViagens: r => { const ids = new Set(r.ids.map(String)); viagens.forEach(v => { if (ids.has(String(v.id))) Object.assign(v, r.campos); }); return true; },
+    excluirViagens: r => { const ids = new Set(r.ids.map(String)); for (let i = viagens.length - 1; i >= 0; i--) if (ids.has(String(viagens[i].id))) viagens.splice(i, 1); eventos.forEach(e => { if (ids.has(String(e.viagemId))) e.viagemId = '0'; }); return true; },
+    salvarOS: r => salvar(os, r.os),
+    excluirOS: r => remover(os, r.id),
+    baixarOS: r => {
+      const o = os.find(x => x.id === r.id);
+      Object.assign(o, { status: 'Concluído', kmBaixa: r.kmBaixa, dataBaixa: r.dataBaixa, custo: r.custo, oficina: r.oficina, obs: r.obs || o.obs });
+      const v = veiculos.find(x => x.placa === o.placa) || {};
+      const its = intervalos.filter(i => i.tipoId === o.tipoId);
+      const it = its.find(i => i.aplicaA === o.placa) || its.find(i => i.aplicaA === v.categoria) || its.find(i => !i.aplicaA || i.aplicaA === '*');
+      let prox = null;
+      if (it && r.gerarProxima !== false) { prox = { id: 'O' + Date.now(), placa: o.placa, tipoId: o.tipoId, servico: o.servico, tipo: 'PREVENTIVA', status: 'Agendado', kmUltimo: r.kmBaixa, dataUltimo: r.dataBaixa, kmProxima: it.km ? Number(r.kmBaixa) + Number(it.km) : '', dataProxima: it.dias ? Number(r.dataBaixa) + Number(it.dias) * D : '', kmBaixa: '', dataBaixa: '', custo: '', oficina: '', obs: '' }; os.push(prox); }
+      return { os: o, proxima: prox };
+    },
+    salvarTipo: r => salvar(tipos, r.tipo),
+    excluirTipo: r => remover(tipos, r.id),
+    salvarIntervalo: r => salvar(intervalos, r.intervalo),
+    excluirIntervalo: r => remover(intervalos, r.id),
+    salvarPneu: r => salvar(pneus, r.pneu),
+    excluirPneu: r => remover(pneus, r.id),
+    salvarVeiculo: r => { Object.assign(veiculos.find(v => v.idVeiculo === r.veiculo.idVeiculo), { operacao: r.veiculo.operacao, categoria: r.veiculo.categoria }); return true; },
+    processar: () => { ultimaSync = Date.now(); return { ultimaSync: ultimaSync }; }
+  };
+  return {
+    call: (acao, dados) => new Promise((ok, falha) => setTimeout(() => {
+      try { if (!A[acao]) throw new Error('Ação desconhecida: ' + acao); ok(copia(A[acao](dados || {}))); } catch (e) { falha(e); }
+    }, acao === 'processar' ? 900 : 60))
+  };
+}
+
+</script>
+<script>
+{
+/* ============================================================
+ *  CONFIGURAÇÃO — cole aqui a URL do Apps Script publicado
+ *  (Implantar › Nova implantação › App da Web). Vazio = demonstração.
+ * ============================================================ */
+const API_URL = 'https://script.google.com/macros/s/AKfycbw78gZTibzW7UL5lA3RjQWk98TBacFMHhCBjLU9rRreCB4L6bE3w5wHQxtMT2JjPhVU3w/exec';
+const NOME_SISTEMA = 'Gestão de Frota';
+
+/* ---------- utilitários ---------- */
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const esc = v => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ic = (n, st) => `<svg class="i"${st ? ` style="${st}"` : ''}><use href="#i-${n}"/></svg>`;
+const MIN = 60000, H = 3600000, D = 86400000;
+const pad = n => String(n).padStart(2, '0');
+const N = v => Number(v) || 0;
+const fDH = ms => { if (!ms) return '—'; const d = new Date(Number(ms)); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fD = ms => { if (!ms) return '—'; const d = new Date(Number(ms)); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`; };
+const fDur = m => { m = Math.round(N(m)); if (m < 60) return m + 'm'; return Math.floor(m / 60) + 'h' + pad(m % 60) + 'm'; };
+const fDurD = m => { m = Math.round(N(m)); if (m < 1440) return fDur(m); return Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h'; };
+const fN = (v, c) => N(v).toLocaleString('pt-BR', { minimumFractionDigits: c || 0, maximumFractionDigits: c || 0 });
+const fKm = v => fN(v, N(v) % 1 && N(v) < 1000 ? 1 : 0);
+const fR = v => 'R$ ' + fN(v, 2);
+const isoDia = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const deIso = s => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+const ini = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const fimDia = ms => ini(ms) + D - 1;
+const diaNum = ms => Number(isoDia(ms).replace(/-/g, ''));
+const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const periodo = p => {
+  const h = new Date(); const hoje = ini(h.getTime());
+  if (p === 'hoje') return [hoje, fimDia(hoje)];
+  if (p === 'semana') return [hoje - 6 * D, fimDia(hoje)];
+  if (p === 'mes') return [new Date(h.getFullYear(), h.getMonth(), 1).getTime(), fimDia(hoje)];
+  if (p === 'mesant') return [new Date(h.getFullYear(), h.getMonth() - 1, 1).getTime(), new Date(h.getFullYear(), h.getMonth(), 1).getTime() - 1];
+  if (p === '30') return [hoje - 29 * D, fimDia(hoje)];
+};
+const store = { get: (k, d) => { try { const v = localStorage.getItem('frota.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('frota.' + k, JSON.stringify(v)); } catch (e) { } } };
+const toast = (msg, tipo) => { const el = document.createElement('div'); el.className = tipo || ''; el.textContent = msg; $('#toast').appendChild(el); setTimeout(() => el.remove(), 4200); };
+const baixarCSV = (nome, linhas) => {
+  const csv = '﻿' + linhas.map(l => l.map(c => { const s = String(c === undefined || c === null ? '' : c); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+};
+const hav = (a, b) => { const R = 6371, r = x => x * Math.PI / 180, dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const moda = arr => { const c = {}; let m = ''; arr.forEach(x => { if (!x) return; c[x] = (c[x] || 0) + 1; if (!m || c[x] > c[m]) m = x; }); return m; };
+const sim = v => v === true || /^(sim|s|true|1|x)$/i.test(String(v).trim());
+
+/* ---------- estado e API ---------- */
+const S = { url: API_URL || store.get('apiUrl', ''), token: store.get('token', ''), user: store.get('user', null), boot: null, placa: store.get('placa', 'all'), lastLoad: 0, auto: false, page: '' };
+let demo = null;
+const GAS = !!(window.google && google.script && google.script.run);
+const isDemo = () => !GAS && !S.url;
+async function api(acao, dados) {
+  if (isDemo()) { demo = demo || criarDemo(); return demo.call(acao, dados); }
+  const corpo = JSON.stringify(Object.assign({ action: acao, token: S.token }, dados || {}));
+  let j;
+  if (GAS) j = JSON.parse(await new Promise((ok, falha) => google.script.run.withSuccessHandler(ok).withFailureHandler(e => falha(new Error(e && e.message || String(e)))).rpc(corpo)));
+  else j = await (await fetch(S.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: corpo })).json();
+  if (!j.ok) { if (j.erro === 'AUTH') { sair(true); throw new Error('Sessão expirada. Entre novamente.'); } throw new Error(j.erro || 'Erro no servidor'); }
+  return j.data;
+}
+
+/* ---------- modal ---------- */
+function modal(o) {
+  const bg = document.createElement('div'); bg.className = 'mbg';
+  bg.innerHTML = `<div class="modal ${o.lg ? 'lg' : ''}" role="dialog" aria-modal="true"><div class="mh"><h3>${esc(o.titulo)}</h3><button class="btn ghost sm" data-x style="margin-left:auto">${ic('x')}</button></div><form class="mb" novalidate>${o.html}</form>${o.sem ? '' : `<div class="mf">${o.extra || ''}<span style="flex:1"></span><button class="btn" data-x type="button">Cancelar</button><button class="btn pri" data-ok type="button">${esc(o.ok || 'Salvar')}</button></div>`}</div>`;
+  const fechar = () => { bg.remove(); document.removeEventListener('keydown', esc_); if (o.onClose) o.onClose(); };
+  const esc_ = e => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', esc_);
+  $$('[data-x]', bg).forEach(b => b.onclick = fechar);
+  bg.addEventListener('mousedown', e => { if (e.target === bg) fechar(); });
+  const form = $('form', bg);
+  const ok = $('[data-ok]', bg);
+  const enviar = async () => {
+    const f = {}; $$('[name]', form).forEach(el => f[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim());
+    const req = $$('[required]', form).find(el => !el.value.trim());
+    if (req) { req.focus(); toast('Preencha os campos obrigatórios', 'e'); return; }
+    if (ok) { ok.disabled = true; ok.innerHTML = '<span class="spin" style="width:12px;height:12px"></span>'; }
+    try { const r = await o.salvar(f, bg); if (r !== false) fechar(); } catch (e) { toast(e.message, 'e'); }
+    if (ok && ok.isConnected) { ok.disabled = false; ok.textContent = o.ok || 'Salvar'; }
+  };
+  if (ok) ok.onclick = enviar;
+  form.addEventListener('submit', e => { e.preventDefault(); enviar(); });
+  $('#mroot').appendChild(bg);
+  const pri = $('input:not([type=checkbox]),select', form); if (pri && !o.semFoco) pri.focus();
+  if (o.depois) o.depois(bg, fechar);
+  return { fechar, el: bg };
+}
+const confirmar = (titulo, texto, botao) => new Promise(res => {
+  let ok = false;
+  modal({ titulo, html: `<div>${texto}</div>`, ok: botao || 'Confirmar', salvar: () => { ok = true; }, onClose: () => res(ok), semFoco: true });
+});
+const campo = (lbl, inner, st) => `<div${st ? ` style="${st}"` : ''}><label class="lbl">${esc(lbl)}</label>${inner}</div>`;
+const inp = (name, val, extra) => `<input class="inp" name="${name}" value="${esc(val)}" ${extra || ''}>`;
+const sel = (name, opts, val, extra) => `<select class="inp" name="${name}" ${extra || ''}>${opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select>`;
+
+/* ---------- mapas ---------- */
+const TILES = {
+  ruas: () => L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap © CARTO' }),
+  sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri' })
+};
+function criarMapa(el, opts) {
+  if (!window.L) { el.innerHTML = '<div class="empty">Mapa indisponível (sem internet para carregar o Leaflet).</div>'; return null; }
+  const m = L.map(el, Object.assign({ zoomControl: true, attributionControl: true, preferCanvas: true }, opts || {})).setView([-15.8, -50], 4);
+  let camada = TILES.ruas().addTo(m);
+  const sw = document.createElement('div'); sw.className = 'mapsw';
+  sw.innerHTML = `<button class="on" data-t="ruas">${ic('map', 'width:11px')} Ruas</button><button data-t="sat">${ic('layers', 'width:11px')} Satélite</button>`;
+  sw.onclick = e => { const b = e.target.closest('button'); if (!b) return; m.removeLayer(camada); camada = TILES[b.dataset.t]().addTo(m); $$('button', sw).forEach(x => x.classList.toggle('on', x === b)); };
+  L.DomEvent.disableClickPropagation(sw);
+  el.appendChild(sw);
+  setTimeout(() => m.invalidateSize(), 50);
+  return m;
+}
+let mapas = [];
+const limparMapas = () => { mapas.forEach(m => { try { m.remove(); } catch (e) { } }); mapas = []; };
+const CORES_CAT = { Base: '#3b82f6', Cliente: '#22c55e', Granja: '#22c55e', CD: '#a855f7', Armazém: '#a855f7', Usina: '#a855f7', Posto: '#f59e0b', Oficina: '#ef4444', Hotel: '#ec4899', Outro: '#8a8f99' };
+const ICON_CAT = { Base: 'building', Cliente: 'store', Granja: 'home', CD: 'building', Armazém: 'building', Usina: 'building', Posto: 'fuel', Oficina: 'wrench', Hotel: 'bed', Outro: 'pin' };
+const CATEGORIAS = ['Base', 'Cliente', 'Granja', 'CD', 'Armazém', 'Usina', 'Posto', 'Oficina', 'Hotel', 'Outro'];
+
+/* ============================================================
+ *  LOGIN / SHELL
+ * ============================================================ */
+const PAGINAS = [
+  ['linha', 'Linha do Tempo', 'clock'], ['viagens', 'Viagens', 'route'], ['telemetria', 'Telemetria', 'act'],
+  ['manutencao', 'Manutenção', 'wrench'], ['pois', 'Pontos de Interesse', 'pin']
+];
+function telaLogin() {
+  $('#app').classList.add('hide'); $('#login').classList.remove('hide');
+  $('#lgDemo').classList.toggle('hide', !isDemo());
+  $('#lgU').focus();
+  if (!isDemo()) api('primeiroAcesso').then(r => {
+    if (r.nome) $$('.js-nome').forEach(el => el.textContent = r.nome.toUpperCase());
+    if (!r.vazio) return;
+    $('#lgForm').classList.add('hide'); $('#paForm').classList.remove('hide');
+    $('.lg-card h1').textContent = 'Primeiro acesso'; $('#paN').focus();
+  }).catch(() => { });
+}
+$('#paForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = $('#paErr'); err.classList.add('hide');
+  const senha = $('#paS').value;
+  if (senha.length < 6) { err.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; err.classList.remove('hide'); return; }
+  if (senha !== $('#paS2').value) { err.textContent = 'As duas senhas não são iguais.'; err.classList.remove('hide'); return; }
+  const b = $('#paBtn'); b.disabled = true; b.textContent = 'Criando…';
+  try {
+    const r = await api('criarAdmin', { usuario: $('#paU').value.trim(), nome: $('#paN').value.trim(), senha });
+    S.token = r.token; S.user = { nome: r.nome, perfil: r.perfil, usuario: r.usuario };
+    store.set('token', S.token); store.set('user', S.user);
+    $('#paS').value = $('#paS2').value = '';
+    $('#paForm').classList.add('hide'); $('#lgForm').classList.remove('hide'); $('.lg-card h1').textContent = 'Entrar';
+    await iniciar();
+    toast('Administrador criado. Guarde seu usuário e senha.', 's');
+  } catch (er) { err.textContent = er.message; err.classList.remove('hide'); }
+  b.disabled = false; b.textContent = 'Criar e entrar';
+});
+function modalSascar() {
+  modal({
+    titulo: 'Conectar Sascar', ok: 'Conectar',
+    html: `<div class="mu">Use o usuário e a senha do <b>WebService SasIntegra</b>, que são diferentes do login do portal Sascar. A empresa pede esse acesso à Sascar pelo 0800-648-6004, opção 2.</div>
+      ${campo('Usuário do WebService', inp('usuario', '', 'required autocomplete="off"'))}
+      ${campo('Senha do WebService', '<input class="inp" name="senha" type="password" required autocomplete="new-password">')}
+      <div class="mu" style="font-size:11px">A senha fica guardada no servidor do app, fora da planilha. Depois de conectar, o app importa os veículos e motoristas e passa a puxar as posições sozinho a cada 5 minutos.</div>`,
+    salvar: async f => {
+      const r = await api('salvarSascar', { usuario: f.usuario, senha: f.senha });
+      toast(`Sascar conectada: ${r.veiculos} veículos e ${r.motoristas} motoristas importados.`, 's');
+      await recarregar();
+    }
+  });
+}
+function modalAdmin() {
+  modal({
+    titulo: 'Administração', ok: 'Criar usuário',
+    html: `<div style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--bd);border-radius:6px"><span class="dot ${S.boot.sascarOk ? 'on' : ''}"></span><div style="flex:1"><b>Sascar</b><div class="mu" style="font-size:11px">${S.boot.sascarOk ? 'Conectada' : 'Não conectada'}</div></div><button class="btn" type="button" id="admSascar">${S.boot.sascarOk ? 'Trocar acesso' : 'Conectar'}</button></div>
+      <div><b>Novo usuário do app</b></div>
+      <div class="g2">${campo('Nome', inp('nome', '', 'required'))}${campo('Usuário (login)', inp('usuario', '', 'required autocomplete="off"'))}
+      ${campo('Perfil', sel('perfil', [['OPERADOR', 'Operador'], ['ADMIN', 'Administrador']]))}${campo('Senha (mín. 6)', '<input class="inp" name="senha" type="password" required autocomplete="new-password">')}</div>`,
+    depois: (bg, fechar) => { $('#admSascar', bg).onclick = () => { fechar(); modalSascar(); }; },
+    salvar: async f => { await api('criarUsuario', f); toast('Usuário ' + f.usuario + ' criado', 's'); }
+  });
+}
+$('#btnAdm').onclick = modalAdmin;
+$('#sascarLink').onclick = e => { e.preventDefault(); modalSascar(); };
+$('#lgForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = $('#lgBtn'); b.disabled = true; b.textContent = 'Entrando…'; $('#lgErr').classList.add('hide');
+  try {
+    const r = await api('login', { usuario: $('#lgU').value.trim(), senha: $('#lgS').value });
+    S.token = r.token; S.user = { nome: r.nome, perfil: r.perfil, usuario: r.usuario };
+    store.set('token', S.token); store.set('user', S.user);
+    $('#lgS').value = '';
+    await iniciar();
+  } catch (err) { $('#lgErr').textContent = err.message; $('#lgErr').classList.remove('hide'); }
+  b.disabled = false; b.textContent = 'Entrar';
+});
+$('#lgPriv').onclick = e => { e.preventDefault(); modal({ titulo: 'Política de Privacidade', sem: true, html: `<p>Este sistema trata dados de localização, jornada e condução dos veículos e motoristas da empresa, recebidos do rastreador, exclusivamente para gestão da frota, segurança e conciliação de viagens.</p><p>O acesso é restrito a usuários autorizados, com login individual. Os dados ficam na conta Google da empresa e não são compartilhados com terceiros.</p><p>Dúvidas ou pedidos sobre seus dados: procure o responsável pela gestão de frota.</p>` }); };
+$('#lgSrv').onclick = e => {
+  e.preventDefault();
+  modal({ titulo: 'Configurar servidor', ok: 'Salvar', html: campo('URL do App da Web (Apps Script)', inp('url', S.url, 'placeholder="https://script.google.com/macros/s/.../exec"')) + `<div class="mu">Deixe vazio para usar o modo demonstração.</div>`,
+    salvar: f => { S.url = f.url; store.set('apiUrl', f.url); demo = null; telaLogin(); toast(f.url ? 'Servidor configurado' : 'Modo demonstração', 's'); } });
+};
+function sair(silencioso) {
+  S.token = ''; S.user = null; S.boot = null; store.set('token', ''); store.set('user', null);
+  limparMapas(); clearInterval(S._auto); S.auto = false;
+  telaLogin(); if (!silencioso) toast('Sessão encerrada');
+}
+$('#btnSair').onclick = () => sair(); $('#btnSair2').onclick = () => sair();
+$('#btnCol').onclick = () => { $('#app').classList.toggle('col'); store.set('col', $('#app').classList.contains('col')); setTimeout(() => mapas.forEach(m => m.invalidateSize()), 60); };
+
+async function iniciar() {
+  $('#login').classList.add('hide'); $('#app').classList.remove('hide');
+  $('#demoBar').classList.toggle('hide', !isDemo());
+  if (store.get('col', false)) $('#app').classList.add('col');
+  $('#main').innerHTML = '<div class="empty"><span class="spin"></span>Carregando…</div>';
+  try { S.boot = await api('bootstrap'); } catch (e) { $('#main').innerHTML = `<div class="empty er">${esc(e.message)}</div>`; return; }
+  const nome = S.boot.nome || NOME_SISTEMA;
+  $$('.js-nome').forEach(el => el.textContent = nome.toUpperCase()); document.title = nome + ' — Frota e Telemetria';
+  const adm = S.user.perfil === 'ADMIN' && !isDemo();
+  $('#btnAdm').classList.toggle('hide', !adm);
+  $('#sascarBar').classList.toggle('hide', !adm || !!S.boot.sascarOk);
+  $('#uNome').textContent = S.user.nome; $('#uNome2').textContent = S.user.nome; $('#uPerfil').textContent = S.user.perfil;
+  $('#nav').innerHTML = PAGINAS.map(p => `<a href="#${p[0]}" data-p="${p[0]}" title="${p[1]}">${ic(p[2])}<span>${p[1]}</span></a>`).join('');
+  if (S.placa !== 'all' && !S.boot.veiculos.find(v => v.placa === S.placa)) S.placa = 'all';
+  S.lastLoad = Date.now();
+  pintarPlaca();
+  rota();
+}
+function veic(placa) { return (S.boot.veiculos || []).find(v => v.placa === placa); }
+function statusVeic(v) { const idade = Date.now() - N(v.ultimaPosicao); return !v.ultimaPosicao ? '' : idade < 30 * MIN ? 'on' : idade < 6 * H ? 'idle' : ''; }
+function pintarPlaca() {
+  const v = veic(S.placa);
+  $('#pPlaca').textContent = v ? v.placa : 'Todas as placas';
+  $('#pOp').textContent = v ? (v.operacao || '') : `${S.boot.veiculos.length} veículos`;
+  $('#pDot').className = 'dot ' + (v ? statusVeic(v) : 'on');
+}
+$('#psel').onclick = e => {
+  e.stopPropagation();
+  if ($('.pdrop')) { $('.pdrop').remove(); return; }
+  const d = document.createElement('div'); d.className = 'pdrop';
+  if ($('#app').classList.contains('col') || innerWidth < 900) d.style.left = '56px';
+  d.innerHTML = `<div style="padding:6px"><input class="inp" placeholder="Buscar placa, operação ou motorista"></div><div class="list"></div>`;
+  const lista = $('.list', d);
+  const pintar = q => {
+    q = (q || '').toLowerCase();
+    const vs = S.boot.veiculos.filter(v => !q || [v.placa, v.operacao, v.motorista].join(' ').toLowerCase().includes(q)).sort((a, b) => a.placa.localeCompare(b.placa));
+    lista.innerHTML = `<div class="it ${S.placa === 'all' ? 'on' : ''}" data-p="all"><span class="dot on"></span><b>Todas</b><span class="mu">${S.boot.veiculos.length} veículos</span></div>` +
+      vs.map(v => `<div class="it ${S.placa === v.placa ? 'on' : ''}" data-p="${esc(v.placa)}"><span class="dot ${statusVeic(v)}"></span><b>${esc(v.placa)}</b><span class="mu" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.operacao || '—')}</span><span class="mu2" style="font-size:10.5px">${v.ultimaPosicao ? fDH(v.ultimaPosicao) : ''}</span></div>`).join('');
+  };
+  pintar('');
+  $('input', d).oninput = e2 => pintar(e2.target.value);
+  lista.onclick = e2 => { const it = e2.target.closest('.it'); if (!it) return; S.placa = it.dataset.p; store.set('placa', S.placa); d.remove(); pintarPlaca(); rota(true); };
+  d.onclick = e2 => e2.stopPropagation();
+  document.body.appendChild(d); $('input', d).focus();
+};
+document.addEventListener('click', () => { const d = $('.pdrop'); if (d) d.remove(); });
+
+setInterval(() => {
+  if (!S.lastLoad) return;
+  const s = Math.round((Date.now() - S.lastLoad) / 1000);
+  $('#syncTxt').textContent = s < 5 ? 'sync agora' : s < 60 ? `sync há ${s}s` : `sync há ${Math.floor(s / 60)}min`;
+}, 1000);
+$('#btnAuto').onclick = () => {
+  S.auto = !S.auto; $('#btnAuto').classList.toggle('on', S.auto);
+  clearInterval(S._auto);
+  if (S.auto) { S._auto = setInterval(() => recarregar(true), 60000); toast('Atualização automática a cada 60 s'); }
+};
+$('#btnProc').onclick = async () => {
+  const b = $('#btnProc'); b.disabled = true; b.innerHTML = '<span class="spin" style="width:12px;height:12px;border-top-color:#fff"></span>Processando';
+  try { await api('processar'); toast('Dados sincronizados com a Sascar e processados', 's'); await recarregar(); }
+  catch (e) { toast(e.message, 'e'); }
+  b.disabled = false; b.innerHTML = ic('play') + '<span class="bt">Processar</span>';
+};
+async function recarregar(silencioso) {
+  try { const bt = await api('bootstrap'); S.boot = bt; S.lastLoad = Date.now(); $('#sascarBar').classList.toggle('hide', S.user.perfil !== 'ADMIN' || isDemo() || !!bt.sascarOk); pintarPlaca(); rota(true, silencioso); }
+  catch (e) { if (!silencioso) toast(e.message, 'e'); }
+}
+
+function rota(forcar, silencioso) {
+  const p = (location.hash || '#linha').slice(1);
+  const pg = PAGINAS.find(x => x[0] === p) ? p : 'linha';
+  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === pg));
+  if (pg === S.page && !forcar) return;
+  S.page = pg;
+  limparMapas();
+  const main = $('#main');
+  if (!silencioso) main.innerHTML = '<div class="empty"><span class="spin"></span>Carregando…</div>';
+  ({ linha: pgLinha, viagens: pgViagens, telemetria: pgTelemetria, manutencao: pgManutencao, pois: pgPois })[pg](main).catch(e => { main.innerHTML = `<div class="empty er">${esc(e.message)}</div>`; });
+}
+window.addEventListener('hashchange', () => { if (S.boot) rota(); });
+
+/* ============================================================
+ *  LINHA DO TEMPO
+ * ============================================================ */
+const LT = { per: 'mes', de: null, ate: null, ocultar: false, sel: new Set(), ordem: 1, ultimo: null };
+async function pgLinha(main) {
+  if (!LT.de) [LT.de, LT.ate] = periodo('mes');
+  const [evs] = await Promise.all([api('eventos', { de: LT.de, ate: LT.ate, placa: S.placa })]);
+  S.lastLoad = Date.now();
+  LT.evs = evs; LT.sel = new Set([...LT.sel].filter(id => evs.find(e => String(e.id) === String(id))));
+  const todos = S.placa === 'all';
+  main.innerHTML = `<style>
+  .lt{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(280px,1fr);gap:10px;height:calc(100vh - 48px - ${isDemo() ? 22 : 0}px);min-height:520px}
+  .lt-l{display:flex;flex-direction:column;min-height:0}
+  .lt-tb{display:flex;align-items:center;gap:6px;padding:7px 8px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+  .lt-tb h3{margin:0 6px 0 0;font-size:12.5px;display:flex;align-items:center;gap:6px}
+  .lt-tb .btn{height:22px;font-size:10.5px;padding:0 7px}
+  .lt-tb input[type=date]{height:22px;width:118px;font-size:11px;padding:0 5px}
+  .tip{font-size:10.5px;color:var(--mu);padding:4px 9px;border-bottom:1px solid var(--bd);display:flex;gap:6px;align-items:center}
+  .lt-map{position:relative;overflow:hidden}
+  .lt-map .mp{position:absolute;inset:0}
+  .lt-map .empty{position:absolute;inset:0;z-index:600;background:var(--p1)}
+  .cv{margin-top:10px;padding:10px 12px}
+  .cv h3{margin:0 0 8px;font-size:12.5px;display:flex;align-items:center;gap:7px}
+  .cvsum{display:flex;flex-wrap:wrap;gap:6px 18px;padding:8px 0;border-top:1px solid var(--bd);border-bottom:1px solid var(--bd);margin-bottom:10px}
+  .cvsum small{display:block;color:var(--mu);font-size:10px;text-transform:uppercase;letter-spacing:.04em}.cvsum b{font:600 12.5px var(--mono)}
+  .cvf{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end}
+  @media(max-width:1100px){.lt{grid-template-columns:1fr;height:auto}.lt-l{height:70vh}.lt-map{height:360px}}
+  </style>
+  <div class="lt">
+    <div class="panel lt-l">
+      <div class="lt-tb">
+        <h3>${ic('cal')}Linha do Tempo <span class="mu mono" id="ltCnt" style="font-weight:400;font-size:10.5px"></span></h3>
+        <span style="flex:1"></span>
+        ${[['hoje', 'HOJE'], ['semana', 'SEMANA'], ['mes', 'MÊS'], ['mesant', 'MÊS ANT.']].map(p => `<button class="btn ${LT.per === p[0] ? 'on' : ''}" data-per="${p[0]}">${p[1]}</button>`).join('')}
+        <input type="date" class="inp" id="ltDe" value="${isoDia(LT.de)}"><span class="mu">até</span><input type="date" class="inp" id="ltAte" value="${isoDia(LT.ate)}">
+        <button class="btn" id="ltBus" title="Aplicar período">${ic('search')}</button>
+        <button class="btn ${LT.ocultar ? 'on' : ''}" id="ltAud" title="Ocultar eventos já conciliados em viagens">${ic('lock')}Auditados</button>
+        <button class="btn" id="ltCsv">${ic('dl')}CSV</button>
+      </div>
+      <div class="tip">${ic('info', 'width:12px')}Dica: marque um evento e, com Shift, o último para marcar o intervalo | Clique no dia para selecionar todos os eventos</div>
+      <div class="scroll" style="flex:1" id="ltScroll"><table class="t" id="ltTab"></table></div>
+    </div>
+    <div class="panel lt-map"><div class="mp" id="ltMap"></div><div class="empty" id="ltMapVazio"><div class="ico">${ic('map')}</div>Selecione eventos para visualizar o trajeto no mapa</div></div>
+  </div>
+  <div class="panel cv" id="ltCv"></div>`;
+  $$('[data-per]', main).forEach(b => b.onclick = () => { LT.per = b.dataset.per; [LT.de, LT.ate] = periodo(LT.per); rota(true); });
+  $('#ltBus').onclick = () => { const de = deIso($('#ltDe').value), ate = deIso($('#ltAte').value); if (!de || !ate) return toast('Informe as duas datas', 'e'); LT.per = ''; LT.de = de; LT.ate = fimDia(ate); rota(true); };
+  $('#ltAud').onclick = () => { LT.ocultar = !LT.ocultar; $('#ltAud').classList.toggle('on', LT.ocultar); pintarLT(); };
+  $('#ltCsv').onclick = () => baixarCSV(`linha-do-tempo-${S.placa}-${isoDia(LT.de)}.csv`, [['Placa', 'Tipo', 'Motorista', 'Classificação', 'Início', 'Fim', 'Duração (min)', 'KM', 'Motor ligado (min)', 'Origem', 'Destino', 'Viagem']].concat(listaLT().map(e => [e.placa, e.tipo, e.motorista, e.classe, fDH(e.inicio), fDH(e.fim), e.durMin, e.km, e.motMin, e.origem, e.destino, e.viagemId && e.viagemId !== '0' ? e.viagemId : ''])));
+  const mp = criarMapa($('#ltMap')); if (mp) { mapas.push(mp); LT.map = mp; LT.camada = L.layerGroup().addTo(mp); }
+  LT.todos = todos;
+  pintarLT();
+}
+const listaLT = () => LT.evs.filter(e => !LT.ocultar || !e.viagemId || String(e.viagemId) === '0').sort((a, b) => (a.inicio - b.inicio) * LT.ordem);
+function pintarLT() {
+  const lista = listaLT();
+  $('#ltCnt').textContent = `${lista.length}/${LT.evs.length} eventos`;
+  const cols = `<thead><tr><th style="width:22px"><input type="checkbox" class="chk" id="ltAll"></th><th>Tipo</th>${LT.todos ? '<th>Placa</th>' : ''}<th>Motorista</th><th>Class.</th><th style="cursor:pointer" id="ltOrd">Início ${LT.ordem > 0 ? '▲' : '▼'}</th><th>Fim</th><th class="n">Dur</th><th class="n">Km</th><th class="n">Mot</th><th>Origem</th><th>Destino</th><th style="width:20px"></th></tr></thead>`;
+  let dia = '', html = '';
+  const porDia = {};
+  lista.forEach(e => { const d = isoDia(e.inicio); porDia[d] = (porDia[d] || 0) + 1; });
+  lista.forEach(e => {
+    const d = isoDia(e.inicio);
+    if (d !== dia) {
+      dia = d; const dt = new Date(e.inicio);
+      html += `<tr class="grp" data-dia="${d}"><td colspan="${LT.todos ? 13 : 12}">${ic('cal', 'width:11px;margin-right:4px')}${fD(e.inicio)} — ${DIAS[dt.getDay()]}<small>(${porDia[d]} eventos)</small></td></tr>`;
+    }
+    const conc = e.viagemId && String(e.viagemId) !== '0';
+    html += `<tr data-id="${esc(e.id)}" class="${LT.sel.has(String(e.id)) ? 'sel' : ''}"><td><input type="checkbox" class="chk" ${LT.sel.has(String(e.id)) ? 'checked' : ''}></td>
+      <td><span class="chip ${e.tipo === 'MOV' ? 'c-mov' : 'c-par'}">${e.tipo}</span></td>${LT.todos ? `<td class="m">${esc(e.placa)}</td>` : ''}
+      <td style="max-width:170px;font-weight:500">${esc(e.motorista || '—')}</td>
+      <td style="font-size:10.5px">${e.tipo === 'PAR' ? esc(e.classe || '—') : '—'}</td>
+      <td class="m">${fDH(e.inicio)}</td><td class="m">${fDH(e.fim)}</td>
+      <td class="n">${fDur(e.durMin)}</td><td class="n">${e.tipo === 'MOV' ? fN(e.km, 1) : '—'}</td><td class="n">${fDur(e.motMin)}</td>
+      <td style="max-width:170px" title="${esc(e.origem)}">${esc(e.origem)}</td><td style="max-width:170px" title="${esc(e.destino)}">${esc(e.destino)}</td>
+      <td>${conc ? `<span title="Conciliado na viagem ${esc(e.viagemId)}" class="acc">${ic('lock', 'width:11px')}</span>` : ''}</td></tr>`;
+  });
+  $('#ltTab').innerHTML = cols + `<tbody>${html || `<tr><td colspan="13"><div class="empty">Nenhum evento no período${S.placa !== 'all' ? ' para ' + esc(S.placa) : ''}.</div></td></tr>`}</tbody>`;
+  $('#ltOrd').onclick = () => { LT.ordem *= -1; pintarLT(); };
+  $('#ltAll').onchange = e => { lista.forEach(x => e.target.checked ? LT.sel.add(String(x.id)) : LT.sel.delete(String(x.id))); pintarLT(); atualizarSel(); };
+  $('#ltTab tbody').onclick = e => {
+    const g = e.target.closest('tr.grp');
+    if (g) { const ids = lista.filter(x => isoDia(x.inicio) === g.dataset.dia).map(x => String(x.id)); const todosSel = ids.every(i => LT.sel.has(i)); ids.forEach(i => todosSel ? LT.sel.delete(i) : LT.sel.add(i)); pintarLT(); atualizarSel(); return; }
+    const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+    const id = tr.dataset.id;
+    if (e.shiftKey && LT.ultimo) {
+      const ids = lista.map(x => String(x.id)); const a = ids.indexOf(LT.ultimo), b = ids.indexOf(id);
+      if (a >= 0 && b >= 0) ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(i => LT.sel.add(i));
+    } else if (LT.sel.has(id)) LT.sel.delete(id); else LT.sel.add(id);
+    LT.ultimo = id; pintarLT(); atualizarSel();
+  };
+  atualizarSel(true);
+}
+async function atualizarSel(semMapa) {
+  const es = LT.evs.filter(e => LT.sel.has(String(e.id))).sort((a, b) => a.inicio - b.inicio);
+  const cv = $('#ltCv');
+  if (!es.length) {
+    cv.innerHTML = `<h3>${ic('stack')}Compor Viagem</h3><div class="empty"><div class="ico">${ic('stack')}</div>Nenhum evento selecionado. Marque eventos na tabela para compor uma viagem.</div>`;
+    $('#ltMapVazio').classList.remove('hide'); if (LT.camada) LT.camada.clearLayers();
+    return;
+  }
+  const movs = es.filter(e => e.tipo === 'MOV'), pars = es.filter(e => e.tipo === 'PAR');
+  const km = movs.reduce((s, e) => s + N(e.km), 0);
+  const paradas = []; pars.forEach(p => { if ((N(p.durMin) >= 40 || p.poiId) && paradas[paradas.length - 1] !== p.origem) paradas.push(p.origem); });
+  const origem = es[0].tipo === 'PAR' ? es[0].origem : es[0].origem, destino = es[es.length - 1].destino;
+  const rotaTxt = [origem].concat(paradas.filter((p, i) => !(i === 0 && p === origem) && !(i === paradas.length - 1 && p === destino))).concat([destino]).join(' → ');
+  const placas = [...new Set(es.map(e => e.placa))];
+  const v = veic(placas[0]) || {};
+  const ocupados = es.filter(e => e.viagemId && String(e.viagemId) !== '0').length;
+  const mot = moda(es.map(e => e.motorista));
+  cv.innerHTML = `<h3>${ic('stack')}Compor Viagem <span class="mu" style="font-weight:400">${es.length} eventos selecionados</span><button class="btn ghost sm" id="cvLimpa" style="margin-left:auto">${ic('x')}Limpar seleção</button></h3>
+    <div class="cvsum">
+      <div><small>Período</small><b>${fDH(es[0].inicio)} → ${fDH(es[es.length - 1].fim)}</b></div>
+      <div><small>Placa</small><b>${esc(placas.join(', '))}</b></div>
+      <div><small>KM</small><b>${fN(km, 1)}</b></div>
+      <div><small>KM inicial / final</small><b>${fN(es[0].odomIni)} / ${fN(es[es.length - 1].odomFim)}</b></div>
+      <div><small>Mov</small><b>${fDur(movs.reduce((s, e) => s + N(e.durMin), 0))}</b></div>
+      <div><small>Par</small><b>${fDur(pars.reduce((s, e) => s + N(e.durMin), 0))}</b></div>
+      <div style="flex-basis:100%"><small>Rota</small><b style="font-family:var(--sans)">${esc(rotaTxt)}</b></div>
+    </div>
+    ${placas.length > 1 ? `<div class="er" style="margin-bottom:8px">${ic('alert')} Os eventos são de placas diferentes. Uma viagem precisa ser de uma placa só.</div>` : ''}
+    ${ocupados ? `<div class="wa" style="margin-bottom:8px">${ic('alert')} ${ocupados} evento(s) já estão em outra viagem. Exclua aquela viagem na tela Viagens antes de compor esta.</div>` : ''}
+    <form class="cvf" id="cvForm">
+      ${campo('Tipo', sel('tipo', ['Produtiva', 'Improdutiva', 'Espera', 'Manutenção'], km > 0 ? 'Produtiva' : 'Espera'))}
+      ${campo('Modalidade', sel('modalidade', ['Bate e Volta', 'Ida', 'Retorno', ''], origem === destino ? 'Bate e Volta' : 'Ida'))}
+      ${campo('Operação', inp('operacao', v.operacao || ''))}
+      ${campo('Motorista', inp('motorista', mot))}
+      ${campo('CT-e', inp('cte', '', 'placeholder="Número"'))}
+      ${campo('Valor CT-e (R$)', inp('valorCte', '', 'inputmode="decimal" placeholder="0,00"'))}
+      ${campo('Observação', inp('obs', ''), 'grid-column:span 2')}
+      <button class="btn pri" ${placas.length > 1 || ocupados ? 'disabled' : ''} style="height:30px">${ic('save')}Salvar viagem</button>
+    </form>`;
+  $('#cvLimpa').onclick = () => { LT.sel.clear(); pintarLT(); };
+  $('#cvForm').onsubmit = async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target).entries());
+    const valor = N(String(f.valorCte).replace(/\./g, '').replace(',', '.'));
+    const viagem = { placa: placas[0], tipo: f.tipo, operacao: f.operacao, modalidade: f.modalidade, rota: rotaTxt, inicio: es[0].inicio, fim: es[es.length - 1].fim, km: Math.round(km * 10) / 10, kmIni: es[0].odomIni, kmFim: es[es.length - 1].odomFim, movMin: movs.reduce((s, x) => s + N(x.durMin), 0), parMin: pars.reduce((s, x) => s + N(x.durMin), 0), cte: f.cte, valorCte: valor || '', receita: valor || 0, motorista: f.motorista, obs: f.obs };
+    try { await api('salvarViagem', { viagem, eventIds: es.map(x => x.id) }); toast('Viagem salva', 's'); LT.sel.clear(); rota(true); }
+    catch (err) { toast(err.message, 'e'); }
+  };
+  if (semMapa === true && !LT.map) return;
+  desenharTrilhas(es);
+}
+async function desenharTrilhas(sel) {
+  if (!LT.map) return;
+  $('#ltMapVazio').classList.add('hide');
+  const ids = sel.filter(e => e.tipo === 'MOV').map(e => e.id);
+  const falta = ids.filter(id => !(LT.trilhas || {})[id]);
+  LT.trilhas = LT.trilhas || {};
+  if (falta.length) { try { Object.assign(LT.trilhas, await api('trilhas', { ids: falta })); } catch (e) { toast(e.message, 'e'); } }
+  LT.camada.clearLayers();
+  const b = [];
+  sel.forEach((e, k) => {
+    if (e.tipo === 'MOV') {
+      const pts = String(LT.trilhas[e.id] || '').split(';').filter(Boolean).map(s => s.split(',').map(Number));
+      if (pts.length > 1) { L.polyline(pts, { color: '#3b82f6', weight: 4, opacity: .9 }).bindTooltip(`${fDH(e.inicio)} · ${fN(e.km, 1)} km`).addTo(LT.camada); pts.forEach(p => b.push(p)); }
+    } else if (e.lat) {
+      const p = [N(e.lat), N(e.lng)]; b.push(p);
+      L.circleMarker(p, { radius: 7, color: '#fff', weight: 2, fillColor: N(e.durMin) >= 300 ? '#ef4444' : N(e.durMin) >= 40 ? '#f59e0b' : '#8a8f99', fillOpacity: 1 })
+        .bindTooltip(`<b>${esc(e.origem)}</b><br>${fDH(e.inicio)} · ${fDur(e.durMin)} · ${esc(e.classe)}`).addTo(LT.camada);
+    }
+  });
+  if (b.length) LT.map.fitBounds(b, { padding: [30, 30], maxZoom: 14 });
+}
+
+/* ============================================================
+ *  VIAGENS
+ * ============================================================ */
+const VG = { per: '', de: null, ate: null, cte: '', tipo: '', op: '', ordem: 'recentes', semCte: false, sel: new Set(), mostrar: 20, abertos: new Set() };
+async function pgViagens(main) {
+  if (!VG.de) { VG.de = ini(Date.now()) - 59 * D; VG.ate = fimDia(Date.now()); }
+  const [vgs, abs] = await Promise.all([api('viagens', { de: VG.de, ate: VG.ate, placa: S.placa }), api('abastecimentos', { de: VG.de, ate: VG.ate, placa: S.placa })]);
+  S.lastLoad = Date.now();
+  VG.lista = vgs; VG.abs = abs;
+  const ops = [...new Set(S.boot.veiculos.map(v => v.operacao).filter(Boolean).concat(vgs.map(v => v.operacao).filter(Boolean)))].sort();
+  const presets = store.get('presetsViagens', []);
+  main.innerHTML = `<style>
+  .vg-f .frow{grid-template-columns:2fr 1fr 1fr 1.3fr}
+  .vg-f .frow.b{grid-template-columns:1fr 1fr 1fr}
+  @media(max-width:900px){.vg-f .frow,.vg-f .frow.b{grid-template-columns:1fr}}
+  .vg-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--bd)}
+  .vc{border:1px solid var(--bd);border-radius:6px;background:var(--p1);margin-bottom:6px}
+  .vc.sel{border-color:rgba(59,130,246,.55)}
+  .vh{display:flex;align-items:center;gap:8px;padding:7px 9px}
+  .vh .rt{font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vb{padding:0 9px 8px 32px;display:grid;gap:3px;font-size:11.5px}
+  .vm{display:flex;flex-wrap:wrap;gap:4px 14px;font-family:var(--mono);font-size:11px}
+  .vm span{color:var(--mu);font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:.03em;margin-right:4px}
+  .vact{margin-left:auto;display:flex;gap:2px;align-items:center;flex:none}
+  .vact .btn{height:22px;padding:0 5px}
+  .vev{margin:4px 9px 9px 32px;border:1px solid var(--bd);border-radius:5px;overflow:auto}
+  .bulk{position:sticky;top:-10px;z-index:5;display:flex;gap:8px;align-items:center;padding:7px 10px;background:#13233d;border:1px solid rgba(59,130,246,.5);border-radius:6px;margin-bottom:8px}
+  </style>
+  <div class="ph"><h2>${ic('route')}Viagens</h2><span class="mu" style="margin-left:auto">${vgs.length} viagens registradas</span></div>
+  <div class="panel filters vg-f">
+    <div class="frow">
+      ${campo('Período', `<div class="seg">${[['hoje', 'HOJE'], ['semana', 'SEMANA'], ['mes', 'MÊS'], ['mesant', 'MÊS ANT.']].map(p => `<button class="btn ${VG.per === p[0] ? 'on' : ''}" data-per="${p[0]}">${p[1]}</button>`).join('')}</div>`)}
+      ${campo('Data início', `<input type="date" class="inp" id="vgDe" value="${isoDia(VG.de)}">`)}
+      ${campo('Data fim', `<input type="date" class="inp" id="vgAte" value="${isoDia(VG.ate)}">`)}
+      ${campo('Buscar CT-e', `<input class="inp" id="vgCte" placeholder="Número do CT-e" value="${esc(VG.cte)}">`)}
+    </div>
+    <div class="frow b">
+      ${campo('Tipo de viagem', `<select class="inp" id="vgTipo">${[['', 'Todos os tipos'], 'Produtiva', 'Improdutiva', 'Espera', 'Manutenção'].map(o => { const [a, b] = Array.isArray(o) ? o : [o, o]; return `<option value="${a}"${VG.tipo === a ? ' selected' : ''}>${b}</option>`; }).join('')}</select>`)}
+      ${campo('Operação', `<select class="inp" id="vgOp"><option value="">Todas as operações</option>${ops.map(o => `<option${VG.op === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`)}
+      ${campo('Ordenação', `<select class="inp" id="vgOrd">${[['recentes', 'Data (Mais recentes)'], ['antigas', 'Data (Mais antigas)'], ['receita', 'Receita (maior)'], ['km', 'KM (maior)'], ['rkm', 'R$/KM (menor)']].map(o => `<option value="${o[0]}"${VG.ordem === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`)}
+    </div>
+    <div class="vg-act">
+      <button class="btn" id="vgCsv">${ic('dl')}Exportar CSV</button>
+      <button class="btn ${VG.semCte ? 'on' : ''}" id="vgSemCte"><span class="dot" style="background:var(--wa);width:6px;height:6px"></span>Produtivas sem CT-e</button>
+      <button class="btn ghost" id="vgLimpar">${ic('refresh')}Limpar</button>
+      ${presets.map((p, i) => `<button class="btn sm" data-preset="${i}" title="Aplicar preset">${ic('sliders')}${esc(p.nome)}</button>`).join('')}
+      <span style="flex:1"></span>
+      <button class="btn ghost" id="vgPreset">${ic('save')}Salvar como preset</button>
+    </div>
+  </div>
+  <div id="vgInfo" class="mu" style="margin:0 0 8px;font-size:11px"></div>
+  <div id="vgBulk"></div>
+  <div id="vgLista"></div>
+  <div id="vgMais" style="text-align:center;margin:10px 0 20px"></div>`;
+  $$('[data-per]', main).forEach(b => b.onclick = () => { VG.per = b.dataset.per; [VG.de, VG.ate] = periodo(VG.per); rota(true); });
+  $('#vgDe').onchange = $('#vgAte').onchange = () => { const de = deIso($('#vgDe').value), ate = deIso($('#vgAte').value); if (de && ate) { VG.per = ''; VG.de = de; VG.ate = fimDia(ate); rota(true); } };
+  $('#vgCte').oninput = e => { VG.cte = e.target.value.trim(); VG.mostrar = 20; pintarVG(); };
+  $('#vgTipo').onchange = e => { VG.tipo = e.target.value; VG.mostrar = 20; pintarVG(); };
+  $('#vgOp').onchange = e => { VG.op = e.target.value; VG.mostrar = 20; pintarVG(); };
+  $('#vgOrd').onchange = e => { VG.ordem = e.target.value; pintarVG(); };
+  $('#vgSemCte').onclick = () => { VG.semCte = !VG.semCte; $('#vgSemCte').classList.toggle('on', VG.semCte); VG.mostrar = 20; pintarVG(); };
+  $('#vgLimpar').onclick = () => { Object.assign(VG, { per: '', de: ini(Date.now()) - 59 * D, ate: fimDia(Date.now()), cte: '', tipo: '', op: '', ordem: 'recentes', semCte: false, mostrar: 20 }); VG.sel.clear(); rota(true); };
+  $('#vgPreset').onclick = () => modal({ titulo: 'Salvar filtros como preset', html: campo('Nome do preset', inp('nome', '', 'required placeholder="Ex.: Frango sem CT-e"')), salvar: f => { const ps = store.get('presetsViagens', []); ps.push({ nome: f.nome, tipo: VG.tipo, op: VG.op, ordem: VG.ordem, semCte: VG.semCte, cte: VG.cte }); store.set('presetsViagens', ps); rota(true); } });
+  $$('[data-preset]', main).forEach(b => {
+    b.onclick = () => { const p = presets[b.dataset.preset]; Object.assign(VG, { tipo: p.tipo, op: p.op, ordem: p.ordem, semCte: p.semCte, cte: p.cte || '', mostrar: 20 }); rota(true); };
+    b.oncontextmenu = e => { e.preventDefault(); const ps = store.get('presetsViagens', []); ps.splice(b.dataset.preset, 1); store.set('presetsViagens', ps); toast('Preset removido'); rota(true); };
+  });
+  $('#vgCsv').onclick = () => baixarCSV(`viagens-${isoDia(VG.de)}-a-${isoDia(VG.ate)}.csv`, [['Placa', 'Tipo', 'Operação', 'Modalidade', 'Rota', 'Início', 'Fim', 'KM', 'KM inicial', 'KM final', 'Receita', 'R$/KM', 'Mov (min)', 'Par (min)', 'CT-e', 'Valor CT-e', 'Motorista', 'Obs']]
+    .concat(filtrarVG().map(v => [v.placa, v.tipo, v.operacao, v.modalidade, v.rota, fDH(v.inicio), fDH(v.fim), fN(v.km, 1), v.kmIni, v.kmFim, fN(v.receita, 2), N(v.km) ? fN(N(v.receita) / N(v.km), 2) : '', v.movMin, v.parMin, v.cte, v.valorCte, v.motorista, v.obs])));
+  pintarVG();
+}
+function filtrarVG() {
+  const q = VG.cte.toLowerCase();
+  const l = VG.lista.filter(v => (!VG.tipo || v.tipo === VG.tipo) && (!VG.op || v.operacao === VG.op) && (!q || String(v.cte).toLowerCase().includes(q)) && (!VG.semCte || (v.tipo === 'Produtiva' && !v.cte)));
+  const rk = v => N(v.km) ? N(v.receita) / N(v.km) : 1e9;
+  const ord = { recentes: (a, b) => b.inicio - a.inicio, antigas: (a, b) => a.inicio - b.inicio, receita: (a, b) => N(b.receita) - N(a.receita), km: (a, b) => N(b.km) - N(a.km), rkm: (a, b) => rk(a) - rk(b) }[VG.ordem];
+  return l.sort(ord);
+}
+function kmlViagem(v) {
+  if (v.litros) return N(v.km) / N(v.litros);
+  return null;
+}
+function pintarVG() {
+  const l = filtrarVG();
+  const vis = l.slice(0, VG.mostrar);
+  const km = l.reduce((s, v) => s + N(v.km), 0), rec = l.reduce((s, v) => s + N(v.receita), 0);
+  $('#vgInfo').innerHTML = `Exibindo ${vis.length} de ${l.length} viagens filtradas (Total: ${VG.lista.length}) · <span class="mono">${fN(km)} km</span> · <span class="mono">${fR(rec)}</span>${km ? ` · <span class="mono">${fR(rec / km)}/km</span>` : ''}`;
+  const tipoCor = { Produtiva: 'ok', Improdutiva: 'mu', Espera: 'wa', Manutenção: 'pu' };
+  $('#vgLista').innerHTML = (vis.length ? `<div class="panel" style="display:flex;align-items:center;gap:8px;padding:6px 9px;margin-bottom:6px">
+      <label style="display:flex;gap:7px;align-items:center;cursor:pointer"><input type="checkbox" class="chk" id="vgSelVis" ${vis.length && vis.every(v => VG.sel.has(String(v.id))) ? 'checked' : ''}>Selecionar todas visíveis (${vis.length})</label>
+      <button class="btn sm on" id="vgSelTodas" style="margin-left:auto">Selecionar todas do período (${l.length})</button></div>` : `<div class="panel empty">Nenhuma viagem encontrada com esses filtros.</div>`) +
+    vis.map(v => {
+      const id = String(v.id), sl = VG.sel.has(id);
+      if (v.tipo === 'Espera') return `<div class="vc ${sl ? 'sel' : ''}" data-id="${esc(id)}"><div class="vh"><input type="checkbox" class="chk" ${sl ? 'checked' : ''}><b class="wa" style="font-weight:500">Espera</b><span>${esc(v.rota)}</span>${S.placa === 'all' ? `<span class="mono mu">${esc(v.placa)}</span>` : ''}<div class="vact"><span class="mono mu" style="font-size:11px;margin-right:6px">${fDur(v.parMin)}&nbsp;&nbsp;${fDH(v.inicio)}</span><button class="btn ghost" data-ed title="Editar">${ic('edit', 'width:12px')}</button><button class="btn ghost" data-del title="Excluir">${ic('trash', 'width:12px')}</button></div></div></div>`;
+      const partes = String(v.rota || '').split(' → ');
+      const rkm = N(v.km) ? N(v.receita) / N(v.km) : 0;
+      const kml = kmlViagem(v);
+      return `<div class="vc ${sl ? 'sel' : ''}" data-id="${esc(id)}"><div class="vh"><input type="checkbox" class="chk" ${sl ? 'checked' : ''}><span class="rt">${partes.map((p, i) => i === 0 ? esc(p) : `<span class="mu" style="margin:0 5px">→</span>${esc(p)}`).join('')}</span>
+        <div class="vact"><button class="btn ghost" data-ab title="Eventos da viagem">${ic(VG.abertos.has(id) ? 'up' : 'down', 'width:12px')}</button><button class="btn ghost" data-ed title="Editar">${ic('edit', 'width:12px')}</button><button class="btn ghost" data-del title="Excluir">${ic('trash', 'width:12px')}</button></div></div>
+        <div class="vb">
+          <div><b class="${tipoCor[v.tipo] || ''}" style="font-weight:500">${esc(v.tipo)}</b> <span class="mu">${esc(v.operacao || '')}</span> ${v.modalidade ? `<span class="mu2">[${esc(v.modalidade)}]</span>` : ''} ${S.placa === 'all' ? `<span class="mono">${esc(v.placa)}</span>` : ''} ${v.origem === 'MANUAL' ? '<span class="chip c-par">MANUAL</span>' : ''}</div>
+          <div class="mono mu" style="font-size:11px">${fDH(v.inicio)} ⟶ ${fDH(v.fim)}</div>
+          <div class="vm"><div><span>Km</span>${fN(v.km, 1)}</div><div><span>Km inicial</span>${v.kmIni ? fN(v.kmIni) : '—'}</div><div><span>Km final</span>${v.kmFim ? fN(v.kmFim) : '—'}</div><div><span>Receita</span><b class="ok" style="font-weight:500">${fR(v.receita)}</b></div><div><span>R$/km</span><b class="${rkm ? 'ok' : 'mu'}" style="font-weight:500">${rkm ? fR(rkm) : '—'}</b></div><div><span>Mov</span>${fDur(v.movMin)}</div><div><span>Par</span>${fDur(v.parMin)}</div><div><span>Km/L</span>${kml ? fN(kml, 2) : '–'}</div></div>
+          <div class="mono" style="font-size:11px">${v.cte ? `<span class="mu" style="font-family:var(--sans)">CT-e:</span> ${esc(v.cte)} (${fR(v.valorCte)})` : (v.tipo === 'Produtiva' ? `<span class="wa">${ic('alert', 'width:11px')} Sem CT-e</span> <button class="btn sm" data-cte style="margin-left:6px">Lançar CT-e</button>` : '')}</div>
+          <div style="font-size:11px">${ic('user', 'width:11px')} <span class="mu">Motorista:</span> ${esc(v.motorista || '—')}${v.obs ? ` · <span class="mu">${esc(v.obs)}</span>` : ''}</div>
+        </div>${VG.abertos.has(id) ? `<div class="vev" data-ev><div class="empty" style="padding:10px"><span class="spin"></span></div></div>` : ''}</div>`;
+    }).join('');
+  $('#vgMais').innerHTML = l.length > VG.mostrar ? `<button class="btn" id="vgMaisBtn">Carregar mais ${Math.min(20, l.length - VG.mostrar)}</button>` : '';
+  if ($('#vgMaisBtn')) $('#vgMaisBtn').onclick = () => { VG.mostrar += 20; pintarVG(); };
+  if ($('#vgSelVis')) $('#vgSelVis').onchange = e => { vis.forEach(v => e.target.checked ? VG.sel.add(String(v.id)) : VG.sel.delete(String(v.id))); pintarVG(); };
+  if ($('#vgSelTodas')) $('#vgSelTodas').onclick = () => { l.forEach(v => VG.sel.add(String(v.id))); pintarVG(); };
+  $('#vgLista').onclick = e => {
+    const card = e.target.closest('.vc'); if (!card) return;
+    const id = card.dataset.id, v = VG.lista.find(x => String(x.id) === id);
+    if (e.target.closest('[data-del]')) return excluirViagens([id]);
+    if (e.target.closest('[data-ed]') || e.target.closest('[data-cte]')) return editarViagem(v);
+    if (e.target.closest('[data-ab]')) { VG.abertos.has(id) ? VG.abertos.delete(id) : VG.abertos.add(id); pintarVG(); return; }
+    if (e.target.matches('.chk')) { e.target.checked ? VG.sel.add(id) : VG.sel.delete(id); pintarVG(); }
+  };
+  // bulk
+  const nSel = VG.sel.size;
+  $('#vgBulk').innerHTML = nSel ? `<div class="bulk"><b>${nSel} selecionada(s)</b><span class="mu">Alterar tipo:</span>${['Produtiva', 'Improdutiva', 'Espera', 'Manutenção'].map(t => `<button class="btn sm" data-bt="${t}">${t}</button>`).join('')}<span style="flex:1"></span><button class="btn sm dan" id="bkDel">${ic('trash')}Excluir</button><button class="btn sm ghost" id="bkX">${ic('x')}Limpar</button></div>` : '';
+  if (nSel) {
+    $$('[data-bt]').forEach(b => b.onclick = async () => { try { await api('atualizarViagens', { ids: [...VG.sel], campos: { tipo: b.dataset.bt } }); toast('Viagens atualizadas', 's'); VG.sel.clear(); rota(true); } catch (e) { toast(e.message, 'e'); } });
+    $('#bkDel').onclick = () => excluirViagens([...VG.sel]);
+    $('#bkX').onclick = () => { VG.sel.clear(); pintarVG(); };
+  }
+  // eventos das viagens abertas
+  $$('[data-ev]').forEach(async box => {
+    const id = box.closest('.vc').dataset.id, v = VG.lista.find(x => String(x.id) === id);
+    try {
+      const evs = (await api('eventos', { de: N(v.inicio) - 1, ate: N(v.fim), placa: v.placa })).filter(e => String(e.viagemId) === id || String(v.eventos).split(',').includes(String(e.id))).sort((a, b) => a.inicio - b.inicio);
+      box.innerHTML = `<table class="t"><thead><tr><th>Tipo</th><th>Início</th><th>Fim</th><th class="n">Dur</th><th class="n">Km</th><th>Origem</th><th>Destino</th><th>Class.</th></tr></thead><tbody>${evs.map(e => `<tr><td><span class="chip ${e.tipo === 'MOV' ? 'c-mov' : 'c-par'}">${e.tipo}</span></td><td class="m">${fDH(e.inicio)}</td><td class="m">${fDH(e.fim)}</td><td class="n">${fDur(e.durMin)}</td><td class="n">${e.tipo === 'MOV' ? fN(e.km, 1) : '—'}</td><td>${esc(e.origem)}</td><td>${esc(e.destino)}</td><td>${esc(e.classe || '—')}</td></tr>`).join('') || '<tr><td colspan="8" class="mu">Eventos não encontrados.</td></tr>'}</tbody></table>`;
+    } catch (e) { box.innerHTML = `<div class="empty er">${esc(e.message)}</div>`; }
+  });
+}
+function editarViagem(v) {
+  modal({
+    titulo: 'Editar viagem — ' + v.placa, html: `<div class="mu">${esc(v.rota)} · ${fDH(v.inicio)} → ${fDH(v.fim)}</div>
+    <div class="g2">${campo('Tipo', sel('tipo', ['Produtiva', 'Improdutiva', 'Espera', 'Manutenção'], v.tipo))}${campo('Modalidade', sel('modalidade', ['Bate e Volta', 'Ida', 'Retorno', ''], v.modalidade))}
+    ${campo('Operação', inp('operacao', v.operacao))}${campo('Motorista', inp('motorista', v.motorista))}
+    ${campo('CT-e', inp('cte', v.cte))}${campo('Valor CT-e (R$)', inp('valorCte', v.valorCte ? fN(v.valorCte, 2) : '', 'inputmode="decimal"'))}
+    ${campo('Receita (R$)', inp('receita', v.receita ? fN(v.receita, 2) : '', 'inputmode="decimal"'))}${campo('Litros (para km/L)', inp('litros', v.litros || '', 'inputmode="decimal"'))}</div>
+    ${campo('Observação', `<textarea class="inp" name="obs" rows="2">${esc(v.obs)}</textarea>`)}
+    <div class="mu" style="font-size:11px">Se a receita ficar vazia, ela assume o valor do CT-e.</div>`,
+    salvar: async f => {
+      const n = s => N(String(s).replace(/\./g, '').replace(',', '.'));
+      const valor = n(f.valorCte);
+      const campos = { tipo: f.tipo, modalidade: f.modalidade, operacao: f.operacao, motorista: f.motorista, cte: f.cte, valorCte: valor || '', receita: n(f.receita) || valor || 0, obs: f.obs };
+      if (f.litros) campos.litros = n(f.litros);
+      await api('salvarViagem', { viagem: Object.assign({ id: v.id }, campos) });
+      toast('Viagem atualizada', 's'); rota(true);
+    }
+  });
+}
+async function excluirViagens(ids) {
+  if (!await confirmar('Excluir viagem', `Excluir ${ids.length > 1 ? ids.length + ' viagens' : 'esta viagem'}? Os eventos voltam para a Linha do Tempo como não conciliados e não serão reagrupados automaticamente.`, 'Excluir')) return;
+  try { await api('excluirViagens', { ids }); ids.forEach(i => VG.sel.delete(String(i))); toast('Excluído', 's'); rota(true); } catch (e) { toast(e.message, 'e'); }
+}
+
+/* ============================================================
+ *  TELEMETRIA
+ * ============================================================ */
+const TL = { aba: 'eventos', per: '30', de: null, ate: null, q: '', op: '', placa: '', cat: 'Todos', mostrar: 100, dist: false };
+const TCATS = [['Velocidade', 'gauge', '#ef4444'], ['Freadas', 'stop', '#ef4444'], ['Arrancadas', 'zap', '#f59e0b'], ['Curvas', 'curve', '#a855f7'], ['RPM Alto', 'wave', '#3b82f6'], ['Banguela', 'sliders', '#06b6d4'], ['Embreagem', 'pedal', '#8a8f99'], ['Marcha Lenta', 'clock', '#8a8f99'], ['Outros', 'alert', '#8a8f99']];
+const SEVC = { Alto: 'er', Médio: 'wa', Baixo: 'mu' };
+async function pgTelemetria(main) {
+  if (!TL.de) [TL.de, TL.ate] = periodo('30');
+  const len = TL.ate - TL.de + 1;
+  const pl = S.placa !== 'all' && !TL.placa ? S.placa : (TL.placa || 'all');
+  const [tel, telAnt, evs, abs, abAnt, fx] = await Promise.all([
+    api('telemetria', { de: TL.de, ate: TL.ate, placa: pl }), api('telemetria', { de: TL.de - len, ate: TL.de - 1, placa: pl }),
+    api('eventos', { de: TL.de, ate: TL.ate, placa: pl }), api('abastecimentos', { de: TL.de, ate: TL.ate, placa: pl }),
+    api('abastecimentos', { de: TL.de - len, ate: TL.de - 1, placa: pl }), api('faixas', { dataDe: diaNum(TL.de), dataAte: diaNum(TL.ate) })
+  ]);
+  const evAnt = await api('eventos', { de: TL.de - len, ate: TL.de - 1, placa: pl });
+  S.lastLoad = Date.now();
+  Object.assign(TL, { tel, telAnt, evs, abs, abAnt, evAnt, fx: pl === 'all' ? fx : fx.filter(f => f.placa === pl) });
+  const ops = [...new Set(S.boot.veiculos.map(v => v.operacao).filter(Boolean))].sort();
+  main.innerHTML = `<style>
+  .tl-f .frow{grid-template-columns:repeat(3,minmax(0,1fr))}
+  @media(max-width:900px){.tl-f .frow{grid-template-columns:1fr}}
+  .tl-g{display:grid;grid-template-columns:156px minmax(0,1fr);gap:10px}
+  @media(max-width:800px){.tl-g{grid-template-columns:1fr}}
+  .cats{padding:8px}.cats h4{margin:2px 4px 8px;font-size:10.5px;color:var(--mu);letter-spacing:.05em}
+  .cat{display:flex;align-items:center;gap:7px;padding:5px 6px;border-radius:5px;cursor:pointer;font-size:11.5px}
+  .cat:hover{background:var(--p2)}.cat.on{background:var(--p3);font-weight:600}
+  .cat .n{margin-left:auto;font:600 10px var(--mono);padding:1px 5px;border-radius:3px;background:#2a1617;color:#f87171}
+  .feed .fi{display:flex;gap:9px;padding:8px 10px;border-bottom:1px solid #1a1c21}
+  .feed .fi b{font-size:12px}
+  .feed .sp{margin-left:auto;align-self:center;font:600 10.5px var(--mono);padding:2px 6px;border-radius:4px;background:rgba(245,158,11,.12);color:var(--wa)}
+  .feed .sp.a{background:rgba(239,68,68,.13);color:#f87171}
+  .fx{display:flex;height:16px;border-radius:3px;overflow:hidden;background:#1d2026}
+  .fx i{display:block;height:100%}
+  .nota{display:inline-block;min-width:34px;text-align:center;font:600 11px var(--mono);padding:2px 5px;border-radius:4px}
+  </style>
+  <div class="ph"><div><h2>${ic('act', 'color:var(--mu)')}Centro de Telemetria</h2><p>CAN Bus Sascar — Monitoramento em tempo real</p></div></div>
+  <div class="tabs">${[['eventos', 'Eventos da Frota', 'bell'], ['motoristas', 'Eficiência por Motorista', 'users'], ['faixas', 'Faixas de Condução', 'bars']].map(a => `<a data-aba="${a[0]}" class="${TL.aba === a[0] ? 'on' : ''}">${ic(a[2])}${a[1]}</a>`).join('')}</div>
+  <div class="panel filters tl-f">
+    <div class="frow">
+      ${campo('Período', `<div class="seg">${[['hoje', 'HOJE'], ['semana', 'SEMANA'], ['mes', 'MÊS'], ['mesant', 'MÊS ANT.']].map(p => `<button class="btn ${TL.per === p[0] ? 'on' : ''}" data-per="${p[0]}">${p[1]}</button>`).join('')}</div>`)}
+      ${campo('Data início', `<input type="date" class="inp" id="tlDe" value="${isoDia(TL.de)}">`)}
+      ${campo('Data fim', `<input type="date" class="inp" id="tlAte" value="${isoDia(TL.ate)}">`)}
+    </div>
+    <div class="frow">
+      ${campo('Buscar placa ou motorista', `<input class="inp" id="tlQ" value="${esc(TL.q)}" placeholder="Placa ou nome do motorista">`)}
+      ${campo('Operação', `<select class="inp" id="tlOp"><option value="">Todas as operações</option>${ops.map(o => `<option${TL.op === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`)}
+      ${campo('Placa', `<select class="inp" id="tlPl"><option value="">Todas as placas</option>${S.boot.veiculos.map(v => v.placa).sort().map(p => `<option${pl === p ? ' selected' : ''}>${p}</option>`).join('')}</select>`)}
+    </div>
+  </div>
+  <div id="tlBody"></div>`;
+  $$('[data-aba]', main).forEach(a => a.onclick = () => { TL.aba = a.dataset.aba; $$('[data-aba]').forEach(x => x.classList.toggle('on', x === a)); pintarTL(); });
+  $$('[data-per]', main).forEach(b => b.onclick = () => { TL.per = b.dataset.per; [TL.de, TL.ate] = periodo(TL.per); rota(true); });
+  $('#tlDe').onchange = $('#tlAte').onchange = () => { const de = deIso($('#tlDe').value), ate = deIso($('#tlAte').value); if (de && ate) { TL.per = ''; TL.de = de; TL.ate = fimDia(ate); rota(true); } };
+  $('#tlQ').oninput = e => { TL.q = e.target.value.trim().toLowerCase(); TL.mostrar = 100; pintarTL(); };
+  $('#tlOp').onchange = e => { TL.op = e.target.value; pintarTL(); };
+  $('#tlPl').onchange = e => { TL.placa = e.target.value; if (!TL.placa && S.placa !== 'all') { S.placa = 'all'; store.set('placa', 'all'); pintarPlaca(); } rota(true); };
+  pintarTL();
+}
+function filtroTL(l, campoMot) {
+  const opDe = p => (veic(p) || {}).operacao;
+  return l.filter(x => (!TL.op || opDe(x.placa) === TL.op) && (!TL.q || (x.placa + ' ' + (x[campoMot || 'motorista'] || '')).toLowerCase().includes(TL.q)));
+}
+function kml(evs, abs) { const km = evs.filter(e => e.tipo === 'MOV').reduce((s, e) => s + N(e.km), 0), lt = abs.reduce((s, a) => s + N(a.litros), 0); return lt ? km / lt : 0; }
+function pintarTL() {
+  const box = $('#tlBody');
+  const tel = filtroTL(TL.tel), ant = filtroTL(TL.telAnt), evs = filtroTL(TL.evs), abs = filtroTL(TL.abs, 'x'), abAnt = filtroTL(TL.abAnt, 'x'), evAnt = filtroTL(TL.evAnt);
+  if (TL.aba === 'eventos') {
+    const crit = tel.filter(t => t.severidade === 'Alto').length, critAnt = ant.filter(t => t.severidade === 'Alto').length;
+    const ef = kml(evs, abs), efAnt = kml(evAnt, abAnt);
+    const vmax = tel.reduce((m, t) => Math.max(m, t.categoria === 'Velocidade' ? N(t.velMax) : 0), 0);
+    const delta = (a, b, inv) => { if (!b) return ''; const p = Math.round((a - b) / b * 100); const bom = inv ? p >= 0 : p <= 0; return `<span class="delta ${bom ? 'ok' : 'er'}">${p > 0 ? '+' : ''}${p}%</span>`; };
+    const cont = {}; tel.forEach(t => cont[t.categoria] = (cont[t.categoria] || 0) + 1);
+    const lista = tel.filter(t => TL.cat === 'Todos' || t.categoria === TL.cat).sort((a, b) => b.ts - a.ts);
+    const placas = [...new Set(tel.map(t => t.placa))].sort();
+    const catsUsadas = TCATS.filter(c => cont[c[0]]);
+    box.innerHTML = `<div class="kbox">
+      <div><small>${ic('bell', 'width:11px')}Total eventos</small><b>${fN(tel.length)}${delta(tel.length, ant.length)}</b><em>no período</em></div>
+      <div><small>${ic('alert', 'width:11px')}Críticos</small><b class="er">${fN(crit)}${delta(crit, critAnt)}</b><em>sev. alta</em></div>
+      <div><small>${ic('truck', 'width:11px')}Veículos</small><b>${placas.length}</b><em>com dados</em></div>
+      <div><small>${ic('fuel', 'width:11px')}Eficiência</small><b>${ef ? fN(ef, 2) : '—'}${ef && efAnt ? delta(ef, efAnt, true) : ''}</b><em>Km/L média frota</em></div>
+      <div><small>${ic('gauge', 'width:11px')}Vel. máxima</small><b>${vmax || '—'}</b><em>km/h registrada</em></div>
+    </div>
+    <div class="tl-g">
+      <div>
+        <div class="panel cats"><h4>CATEGORIAS</h4>
+          <div class="cat ${TL.cat === 'Todos' ? 'on' : ''}" data-cat="Todos">${ic('list')}Todos<span class="n" style="background:#22252b;color:var(--tx)">${tel.length}</span></div>
+          ${TCATS.filter(c => cont[c[0]] || c[0] !== 'Outros' && c[0] !== 'Marcha Lenta').map(c => `<div class="cat ${TL.cat === c[0] ? 'on' : ''}" data-cat="${c[0]}"><span style="color:${c[2]}">${ic(c[1])}</span>${c[0]}<span class="n">${cont[c[0]] || 0}</span></div>`).join('')}
+        </div>
+        <div class="panel" style="margin-top:10px"><div class="cat" id="tlDist" style="padding:9px 10px;color:var(--mu)">Distribuição por veículo e tipo <span style="margin-left:auto">${ic(TL.dist ? 'up' : 'down')}</span></div></div>
+      </div>
+      <div class="panel feed" style="min-height:300px">
+        <div style="display:flex;align-items:center;gap:7px;padding:9px 10px;border-bottom:1px solid var(--bd)">${ic('bell')}<b>Feed de Eventos</b><span class="mu">(${lista.length} ${esc(TL.cat === 'Todos' ? 'eventos' : TL.cat)})</span><button class="btn sm" id="tlRel" style="margin-left:auto">${ic('file')}Gerar Relatório</button></div>
+        ${TL.dist ? `<div class="scroll" style="border-bottom:1px solid var(--bd)"><table class="t"><thead><tr><th>Placa</th>${catsUsadas.map(c => `<th class="n">${c[0]}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${placas.map(p => { const tp = tel.filter(t => t.placa === p); return `<tr><td class="m">${p}</td>${catsUsadas.map(c => { const n = tp.filter(t => t.categoria === c[0]).length; return `<td class="n ${n ? '' : 'mu2'}">${n}</td>`; }).join('')}<td class="n"><b>${tp.length}</b></td></tr>`; }).join('')}</tbody></table></div>` : ''}
+        <div id="tlFeed">${lista.slice(0, TL.mostrar).map(t => { const c = TCATS.find(x => x[0] === t.categoria) || TCATS[8]; return `<div class="fi"><span style="color:${c[2]};margin-top:2px">${ic(c[1])}</span><div><div><b>${esc(t.descricao)}</b> <span class="${SEVC[t.severidade]}" style="font-size:11px;font-weight:600">${esc(t.severidade)}</span></div><div class="mu" style="font-size:11px;display:flex;gap:10px;flex-wrap:wrap"><b class="mono" style="color:var(--tx);font-size:11px">${esc(t.placa)}</b><span>${ic('user', 'width:10px')} ${esc(t.motorista || '—')}</span><span>${ic('clock', 'width:10px')} ${fDH(t.ts)}</span>${t.lat ? `<a href="https://www.google.com/maps?q=${N(t.lat)},${N(t.lng)}" target="_blank" rel="noopener" class="mu">${ic('pin', 'width:10px')} mapa</a>` : ''}</div></div>${N(t.velMax) ? `<span class="sp ${t.severidade === 'Alto' ? 'a' : ''}">${N(t.velMax)} km/h</span>` : ''}</div>`; }).join('') || '<div class="empty">Nenhum evento de telemetria no período.</div>'}</div>
+        ${lista.length > TL.mostrar ? `<div style="text-align:center;padding:10px"><button class="btn" id="tlMais">Carregar mais</button></div>` : ''}
+      </div>
+    </div>`;
+    $$('[data-cat]', box).forEach(c => c.onclick = () => { TL.cat = c.dataset.cat; TL.mostrar = 100; pintarTL(); });
+    $('#tlDist').onclick = () => { TL.dist = !TL.dist; pintarTL(); };
+    if ($('#tlMais')) $('#tlMais').onclick = () => { TL.mostrar += 200; pintarTL(); };
+    $('#tlRel').onclick = () => relatorioTelemetria(tel, evs, abs, placas, catsUsadas);
+  } else if (TL.aba === 'motoristas') {
+    const rk = rankingMotoristas(tel, evs, abs);
+    box.innerHTML = `<div class="panel"><div style="display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--bd)">${ic('users')}<b>Eficiência por Motorista</b><span class="mu" style="font-size:11px">Nota 0–100: começa em 100 e perde pontos por eventos a cada 100 km (alto pesa 3, médio 1,5, baixo 0,5)</span><button class="btn sm" id="tlMotCsv" style="margin-left:auto">${ic('dl')}CSV</button></div>
+      <div class="scroll"><table class="t"><thead><tr><th>#</th><th>Motorista</th><th>Placas</th><th class="n">Km</th><th class="n">Horas mov.</th><th class="n">Eventos</th><th class="n">Críticos</th><th class="n">Ev/100km</th><th class="n">Vel. máx</th><th class="n">Km/L (est.)</th><th class="n">Nota</th></tr></thead>
+      <tbody>${rk.map((m, i) => `<tr><td class="mu">${i + 1}</td><td style="font-weight:500">${esc(m.nome)}</td><td class="m mu" style="max-width:160px">${esc(m.placas.join(', '))}</td><td class="n">${fN(m.km)}</td><td class="n">${fDur(m.mov)}</td><td class="n">${m.ev}</td><td class="n ${m.alto ? 'er' : ''}">${m.alto}</td><td class="n">${fN(m.ev100, 1)}</td><td class="n">${m.vmax || '—'}</td><td class="n">${m.kml ? fN(m.kml, 2) : '—'}</td><td class="n"><span class="nota" style="background:${m.nota >= 80 ? 'rgba(34,197,94,.15)' : m.nota >= 60 ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)'};color:${m.nota >= 80 ? 'var(--ok)' : m.nota >= 60 ? 'var(--wa)' : '#f87171'}">${m.nota}</span></td></tr>`).join('') || '<tr><td colspan="11"><div class="empty">Sem dados no período.</div></td></tr>'}</tbody></table></div></div>`;
+    $('#tlMotCsv').onclick = () => baixarCSV('eficiencia-motoristas.csv', [['Motorista', 'Placas', 'Km', 'Min mov', 'Eventos', 'Críticos', 'Ev/100km', 'Vel máx', 'Km/L est.', 'Nota']].concat(rk.map(m => [m.nome, m.placas.join(' '), fN(m.km), Math.round(m.mov), m.ev, m.alto, fN(m.ev100, 1), m.vmax, m.kml ? fN(m.kml, 2) : '', m.nota])));
+  } else {
+    const fx = filtroTL(TL.fx);
+    const agr = (chave) => { const o = {}; fx.forEach(f => { const k = f[chave] || '—'; const a = o[k] = o[k] || { k, azul: 0, verde: 0, amarela: 0, vermelha: 0, lenta: 0 }; a.azul += N(f.azulMin); a.verde += N(f.verdeMin); a.amarela += N(f.amarelaMin); a.vermelha += N(f.vermelhaMin); a.lenta += N(f.lentaMin); }); return Object.values(o).map(a => Object.assign(a, { tot: a.azul + a.verde + a.amarela + a.vermelha })).filter(a => a.tot > 0).sort((a, b) => b.verde / b.tot - a.verde / a.tot); };
+    TL.fxPor = TL.fxPor || 'placa';
+    const linhas = agr(TL.fxPor);
+    const tot = linhas.reduce((s, a) => { ['azul', 'verde', 'amarela', 'vermelha', 'lenta', 'tot'].forEach(k => s[k] += a[k]); return s; }, { azul: 0, verde: 0, amarela: 0, vermelha: 0, lenta: 0, tot: 0 });
+    const barra = a => `<div class="fx" title="Azul ${fN(a.azul / a.tot * 100, 1)}% · Verde ${fN(a.verde / a.tot * 100, 1)}% · Amarela ${fN(a.amarela / a.tot * 100, 1)}% · Vermelha ${fN(a.vermelha / a.tot * 100, 1)}%"><i style="width:${a.azul / a.tot * 100}%;background:#3b82f6"></i><i style="width:${a.verde / a.tot * 100}%;background:#22c55e"></i><i style="width:${a.amarela / a.tot * 100}%;background:#f59e0b"></i><i style="width:${a.vermelha / a.tot * 100}%;background:#ef4444"></i></div>`;
+    box.innerHTML = `<div class="kbox">
+      <div><small><span class="dot" style="background:#22c55e"></span>Faixa verde</small><b class="ok">${tot.tot ? fN(tot.verde / tot.tot * 100, 1) : '—'}%</b><em>tempo em rotação econômica</em></div>
+      <div><small><span class="dot" style="background:#3b82f6"></span>Faixa azul</small><b>${tot.tot ? fN(tot.azul / tot.tot * 100, 1) : '—'}%</b><em>abaixo da verde</em></div>
+      <div><small><span class="dot" style="background:#f59e0b"></span>Faixa amarela</small><b class="wa">${tot.tot ? fN(tot.amarela / tot.tot * 100, 1) : '—'}%</b><em>rotação alta</em></div>
+      <div><small><span class="dot" style="background:#ef4444"></span>Faixa vermelha</small><b class="er">${tot.tot ? fN(tot.vermelha / tot.tot * 100, 1) : '—'}%</b><em>excesso de rotação</em></div>
+      <div><small>${ic('clock', 'width:11px')}Marcha lenta</small><b>${fDur(tot.lenta)}</b><em>parado com motor ligado</em></div>
+    </div>
+    <div class="panel"><div style="display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--bd)">${ic('bars')}<b>Faixas de Condução</b><div class="seg" style="margin-left:auto"><button class="btn sm ${TL.fxPor === 'placa' ? 'on' : ''}" data-fx="placa">Por veículo</button><button class="btn sm ${TL.fxPor === 'motorista' ? 'on' : ''}" data-fx="motorista">Por motorista</button></div></div>
+      <div class="scroll"><table class="t"><thead><tr><th>${TL.fxPor === 'placa' ? 'Placa' : 'Motorista'}</th><th style="width:40%">Distribuição</th><th class="n">Verde</th><th class="n">Amarela</th><th class="n">Vermelha</th><th class="n">Horas motor</th><th class="n">Marcha lenta</th></tr></thead>
+      <tbody>${linhas.map(a => `<tr><td class="${TL.fxPor === 'placa' ? 'm' : ''}" style="font-weight:500">${esc(a.k)}</td><td>${barra(a)}</td><td class="n ok">${fN(a.verde / a.tot * 100, 1)}%</td><td class="n wa">${fN(a.amarela / a.tot * 100, 1)}%</td><td class="n er">${fN(a.vermelha / a.tot * 100, 1)}%</td><td class="n">${fDur(a.tot)}</td><td class="n">${fDur(a.lenta)}</td></tr>`).join('') || '<tr><td colspan="7"><div class="empty">Sem dados de RPM no período. As faixas são calculadas a partir do RPM enviado pela Sascar em cada posição.</div></td></tr>'}</tbody></table></div></div>`;
+    $$('[data-fx]', box).forEach(b => b.onclick = () => { TL.fxPor = b.dataset.fx; pintarTL(); });
+  }
+}
+function rankingMotoristas(tel, evs, abs) {
+  const m = {};
+  const pega = n => m[n] = m[n] || { nome: n, km: 0, mov: 0, ev: 0, alto: 0, med: 0, baixo: 0, vmax: 0, placas: new Set(), kmPlaca: {} };
+  evs.filter(e => e.tipo === 'MOV' && e.motorista).forEach(e => { const x = pega(e.motorista); x.km += N(e.km); x.mov += N(e.durMin); x.placas.add(e.placa); x.kmPlaca[e.placa] = (x.kmPlaca[e.placa] || 0) + N(e.km); });
+  tel.filter(t => t.motorista).forEach(t => { const x = pega(t.motorista); x.ev++; x[t.severidade === 'Alto' ? 'alto' : t.severidade === 'Médio' ? 'med' : 'baixo']++; if (t.categoria === 'Velocidade') x.vmax = Math.max(x.vmax, N(t.velMax)); });
+  const kmP = {}, ltP = {};
+  evs.filter(e => e.tipo === 'MOV').forEach(e => kmP[e.placa] = (kmP[e.placa] || 0) + N(e.km));
+  abs.forEach(a => ltP[a.placa] = (ltP[a.placa] || 0) + N(a.litros));
+  return Object.values(m).filter(x => x.km > 0).map(x => {
+    const ev100 = x.km ? x.ev / x.km * 100 : 0;
+    const pts = x.km ? (x.alto * 3 + x.med * 1.5 + x.baixo * .5) / x.km * 100 : 0;
+    let lt = 0, kmc = 0; Object.keys(x.kmPlaca).forEach(p => { if (ltP[p] && kmP[p]) { lt += ltP[p] * x.kmPlaca[p] / kmP[p]; kmc += x.kmPlaca[p]; } });
+    return Object.assign(x, { placas: [...x.placas].sort(), ev100, nota: Math.max(0, Math.round(100 - pts * 6)), kml: lt ? kmc / lt : 0 });
+  }).sort((a, b) => b.nota - a.nota || b.km - a.km);
+}
+function relatorioTelemetria(tel, evs, abs, placas, cats) {
+  const rk = rankingMotoristas(tel, evs, abs);
+  const nome = S.boot.nome || NOME_SISTEMA;
+  const w = window.open('', '_blank');
+  if (!w) return toast('Libere pop-ups para gerar o relatório', 'e');
+  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de Telemetria</title><style>body{font:12px/1.45 Inter,Arial,sans-serif;color:#111;margin:28px}h1{font-size:18px;margin:0}h2{font-size:13px;margin:22px 0 6px;border-bottom:2px solid #111;padding-bottom:3px}table{width:100%;border-collapse:collapse}th,td{padding:4px 6px;border-bottom:1px solid #ddd;text-align:left}th{background:#f3f4f6;font-size:11px}.n{text-align:right;font-variant-numeric:tabular-nums}.k{display:flex;gap:28px;margin-top:12px}.k b{display:block;font-size:18px}@media print{button{display:none}}</style></head><body>
+  <button onclick="print()" style="float:right">Imprimir / PDF</button><h1>Relatório de Telemetria — ${esc(nome)}</h1><div>${fD(TL.de)} a ${fD(TL.ate)}${TL.op ? ' · ' + esc(TL.op) : ''}</div>
+  <div class="k"><div>Eventos<b>${tel.length}</b></div><div>Críticos<b>${tel.filter(t => t.severidade === 'Alto').length}</b></div><div>Veículos<b>${placas.length}</b></div><div>Km/L frota<b>${kml(evs, abs) ? fN(kml(evs, abs), 2) : '—'}</b></div></div>
+  <h2>Eventos por veículo e categoria</h2><table><tr><th>Placa</th>${cats.map(c => `<th class="n">${c[0]}</th>`).join('')}<th class="n">Total</th></tr>${placas.map(p => { const tp = tel.filter(t => t.placa === p); return `<tr><td>${p}</td>${cats.map(c => `<td class="n">${tp.filter(t => t.categoria === c[0]).length}</td>`).join('')}<td class="n"><b>${tp.length}</b></td></tr>`; }).join('')}</table>
+  <h2>Ranking de motoristas</h2><table><tr><th>#</th><th>Motorista</th><th class="n">Km</th><th class="n">Eventos</th><th class="n">Críticos</th><th class="n">Ev/100km</th><th class="n">Vel. máx</th><th class="n">Nota</th></tr>${rk.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.nome)}</td><td class="n">${fN(m.km)}</td><td class="n">${m.ev}</td><td class="n">${m.alto}</td><td class="n">${fN(m.ev100, 1)}</td><td class="n">${m.vmax || '—'}</td><td class="n"><b>${m.nota}</b></td></tr>`).join('')}</table>
+  <h2>Eventos críticos</h2><table><tr><th>Data</th><th>Placa</th><th>Motorista</th><th>Evento</th><th class="n">Vel.</th></tr>${tel.filter(t => t.severidade === 'Alto').sort((a, b) => b.ts - a.ts).slice(0, 300).map(t => `<tr><td>${fDH(t.ts)}</td><td>${t.placa}</td><td>${esc(t.motorista || '—')}</td><td>${esc(t.descricao)}</td><td class="n">${N(t.velMax) || ''}</td></tr>`).join('')}</table>
+  <p style="color:#666;margin-top:20px">Gerado em ${fDH(Date.now())} por ${esc(S.user.nome)}.</p></body></html>`);
+  w.document.close();
+}
+
+/* ============================================================
+ *  MANUTENÇÃO
+ * ============================================================ */
+const MN = { aba: 'pend', q: '', serv: '', cat: '', st: 'Todos' };
+async function pgManutencao(main) {
+  const d = await api('manutencao');
+  S.lastLoad = Date.now();
+  MN.d = d;
+  main.innerHTML = `<style>
+  .mn{max-width:1000px;margin:0 auto}
+  .mn-alert{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px 10px;font-size:11px;margin-bottom:8px}
+  .mn-fil{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+  .mn-fil .inp{height:26px;font-size:11.5px;width:auto}
+  .stc{display:flex;border:1px solid var(--bd2);border-radius:5px;overflow:hidden;margin-left:auto}
+  .stc button{border:0;background:none;padding:4px 9px;font-size:11px;cursor:pointer;color:var(--mu)}
+  .stc button.on{background:var(--p3);color:var(--tx)}
+  .stc b{font-family:var(--mono);font-size:10.5px;margin-left:3px}
+  .mn td{padding:6px 6px}
+  .st{display:inline-flex;align-items:center;gap:5px;font-size:11px}
+  .st:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+  </style>
+  <div class="mn">
+    <div class="ph"><h2>${ic('wrench')}Manutenção</h2></div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap" class="tabs">
+      ${[['pend', 'PENDÊNCIAS', 'wrench'], ['hist', 'HISTÓRICO', 'hist'], ['pneus', 'PNEUS', 'tire']].map(a => `<a data-aba="${a[0]}" class="${MN.aba === a[0] ? 'on' : ''}">${ic(a[2])}${a[1]}</a>`).join('')}
+      <span style="flex:1"></span>
+      <button class="btn ghost sm" id="mnInt">${ic('sliders')}Intervalos</button>
+      <button class="btn ghost sm" id="mnTipos">${ic('gear')}Tipos de Serviço</button>
+      <button class="btn pri sm" id="mnNova">${ic('plus')}${MN.aba === 'pneus' ? 'Novo pneu' : 'Nova O.S.'}</button>
+    </div>
+    <div id="mnBody"></div>
+  </div>`;
+  $$('[data-aba]', main).forEach(a => a.onclick = () => { MN.aba = a.dataset.aba; rota(true, true); });
+  $('#mnNova').onclick = () => MN.aba === 'pneus' ? editarPneu({}) : editarOS({});
+  $('#mnInt').onclick = modalIntervalos;
+  $('#mnTipos').onclick = modalTipos;
+  pintarMN();
+}
+const kmAtual = placa => N((veic(placa) || {}).odometro);
+function calcOS(o) {
+  const p = S.boot.params || {}, aKm = N(p.ATENCAO_KM) || 5000, aDias = N(p.ATENCAO_DIAS) || 15;
+  const v = veic(o.placa) || {}, km = N(v.odometro), kmd = N(MN.d.kmDia[o.placa]);
+  let saldo, unid, pct = 0, st = 'Em dia', prevData = null;
+  if (N(o.kmProxima)) {
+    saldo = N(o.kmProxima) - km; unid = 'km';
+    const intv = N(o.kmProxima) - N(o.kmUltimo) || 20000; pct = Math.min(1, Math.max(0, 1 - saldo / intv));
+    prevData = kmd > 0 ? Date.now() + saldo / kmd * D : null;
+    if (saldo < 0) st = 'Vencido'; else if (saldo <= aKm) st = 'Atenção';
+  }
+  if (N(o.dataProxima)) {
+    const dias = Math.ceil((N(o.dataProxima) - ini(Date.now())) / D);
+    if (!unid) { saldo = dias; unid = 'dias'; const intv = (N(o.dataProxima) - N(o.dataUltimo)) / D || 30; pct = Math.min(1, Math.max(0, 1 - dias / intv)); prevData = N(o.dataProxima); }
+    if (dias < 0) st = 'Vencido'; else if (dias <= aDias && st !== 'Vencido') st = st === 'Em dia' ? 'Atenção' : st;
+  }
+  return { saldo, unid, pct, st, km, prevData, travado: sim(v.odomTravado) };
+}
+function pintarMN() {
+  const box = $('#mnBody'), d = MN.d;
+  const tipoDe = id => d.tipos.find(t => String(t.id) === String(id)) || {};
+  if (MN.aba === 'pend') {
+    const pend = d.os.filter(o => o.status !== 'Concluído').map(o => Object.assign({}, o, { c: calcOS(o), cat: tipoDe(o.tipoId).categoria || '' }));
+    const horas = N((S.boot.params || {}).ODOM_DESATUALIZADO_H) || 48;
+    const desat = S.boot.veiculos.filter(v => !v.ultimaPosicao || Date.now() - N(v.ultimaPosicao) > horas * H || sim(v.odomTravado)).map(v => v.placa);
+    const cnt = { Vencido: 0, Atenção: 0, 'Em dia': 0 }; pend.forEach(o => cnt[o.c.st]++);
+    const l = pend.filter(o => (MN.st === 'Todos' || o.c.st === MN.st) && (!MN.q || o.placa.toLowerCase().includes(MN.q)) && (!MN.serv || o.servico === MN.serv) && (!MN.cat || o.cat === MN.cat) && (S.placa === 'all' || o.placa === S.placa))
+      .sort((a, b) => ({ Vencido: 0, Atenção: 1, 'Em dia': 2 }[a.c.st] - { Vencido: 0, Atenção: 1, 'Em dia': 2 }[b.c.st]) || (a.c.unid === b.c.unid ? a.c.saldo - b.c.saldo : a.c.unid === 'km' ? -1 : 1));
+    const cor = { Vencido: 'var(--er)', Atenção: 'var(--wa)', 'Em dia': 'var(--ac)' };
+    box.innerHTML = `<div class="panel mn-alert"><span class="er">● ${cnt.Vencido} O.S. vencida${cnt.Vencido === 1 ? '' : 's'}</span><span class="wa">● ${cnt['Atenção']} próximas do limite</span>${desat.length ? `<span class="mu">Sensor de odômetro desatualizado: <b class="mono" style="color:var(--tx)">${desat.join(', ')}</b></span>` : ''}<a href="#" id="mnSoV" style="margin-left:auto">Ver apenas vencidas →</a></div>
+      <div class="mn-fil">
+        <input class="inp" id="mnQ" placeholder="Buscar placa" value="${esc(MN.q)}" style="width:110px">
+        <select class="inp" id="mnServ"><option value="">Todos os serviços</option>${[...new Set(d.tipos.map(t => t.nome))].map(s => `<option${MN.serv === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
+        <select class="inp" id="mnCat"><option value="">Todas as categorias</option>${[...new Set(d.tipos.map(t => t.categoria))].map(s => `<option${MN.cat === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
+        <div class="stc">${[['Todos', pend.length], ['Vencido', cnt.Vencido], ['Atenção', cnt['Atenção']], ['Em dia', cnt['Em dia']]].map(s => `<button data-st="${s[0]}" class="${MN.st === s[0] ? 'on' : ''}">${s[0] === 'Vencido' ? 'Vencidos' : s[0]}<b>${s[1]}</b></button>`).join('')}</div>
+      </div>
+      <div class="panel scroll"><table class="t"><thead><tr><th>Veículo</th><th>Serviço</th><th style="width:150px">Saldo até serviço</th><th class="n">Km atual</th><th class="n">Último km</th><th class="n">Próxima</th><th>Status</th><th class="n">Ações</th></tr></thead><tbody>
+      ${l.map(o => { const c = o.c; const cl = c.st === 'Vencido' ? 'er' : c.st === 'Atenção' ? 'wa' : 'mu'; return `<tr data-id="${esc(o.id)}">
+        <td><b class="mono" style="font-size:11.5px">${esc(o.placa)}</b><div class="mu2" style="font-size:9.5px;letter-spacing:.05em">${esc(o.tipo || 'PREVENTIVA')}</div></td>
+        <td>${esc(o.servico)}</td>
+        <td><div class="mono ${cl}" style="font-size:11px">${c.saldo === undefined ? '—' : (c.saldo < 0 ? '+' + fN(-c.saldo) : fN(c.saldo)) + ' ' + c.unid}</div><div class="bar" style="margin-top:3px"><i style="width:${Math.round(c.pct * 100)}%;background:${cor[c.st]}"></i></div></td>
+        <td class="n">${c.km ? fN(c.km) + ' km' : '—'}${c.travado ? `<div class="wa" style="font-size:10px;font-family:var(--sans)">${ic('alert', 'width:10px')} Travado</div>` : ''}</td>
+        <td class="n mu">${o.kmUltimo ? fN(o.kmUltimo) + ' km' : (o.dataUltimo ? fD(o.dataUltimo) : '—')}</td>
+        <td class="n">${N(o.kmProxima) ? fN(o.kmProxima) + ' km' : ''}<div class="mu" style="font-size:10px">${N(o.kmProxima) ? (c.prevData ? fD(c.prevData) : '') : (o.dataProxima ? fD(o.dataProxima) : '')}${!N(o.kmProxima) && o.dataProxima ? '<br>PERIÓDICO' : ''}</div></td>
+        <td><span class="st ${cl === 'mu' ? '' : cl}" style="${cl === 'mu' ? 'color:var(--mu)' : ''}">${c.st}</span></td>
+        <td class="n" style="white-space:nowrap"><button class="btn pri sm" data-bx>Baixar O.S.</button> <button class="btn ghost sm" data-ed title="Editar">${ic('edit', 'width:12px')}</button></td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">Nenhuma O.S. pendente com esses filtros.</div></td></tr>'}
+      </tbody></table></div>`;
+    $('#mnSoV').onclick = e => { e.preventDefault(); MN.st = 'Vencido'; pintarMN(); };
+    $('#mnQ').oninput = e => { MN.q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; pintarMN(); const q = $('#mnQ'); q.focus(); q.setSelectionRange(pos, pos); };
+    $('#mnServ').onchange = e => { MN.serv = e.target.value; pintarMN(); };
+    $('#mnCat').onchange = e => { MN.cat = e.target.value; pintarMN(); };
+    $$('[data-st]', box).forEach(b => b.onclick = () => { MN.st = b.dataset.st; pintarMN(); });
+    $('tbody', box).onclick = e => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; const o = d.os.find(x => String(x.id) === tr.dataset.id); if (e.target.closest('[data-bx]')) baixarOS(o); if (e.target.closest('[data-ed]')) editarOS(o); };
+  } else if (MN.aba === 'hist') {
+    MN.hq = MN.hq || '';
+    const l = d.os.filter(o => o.status === 'Concluído' && (!MN.hq || (o.placa + ' ' + o.servico + ' ' + o.oficina).toLowerCase().includes(MN.hq)) && (S.placa === 'all' || o.placa === S.placa)).sort((a, b) => N(b.dataBaixa) - N(a.dataBaixa));
+    const tot = l.reduce((s, o) => s + N(o.custo), 0);
+    box.innerHTML = `<div class="mn-fil"><input class="inp" id="mnHq" placeholder="Buscar placa, serviço ou oficina" value="${esc(MN.hq)}" style="width:240px"><span class="mu" style="margin-left:auto">${l.length} serviços · total <b class="mono" style="color:var(--tx)">${fR(tot)}</b></span><button class="btn sm" id="mnHcsv">${ic('dl')}CSV</button></div>
+      <div class="panel scroll"><table class="t"><thead><tr><th>Data</th><th>Veículo</th><th>Serviço</th><th>Tipo</th><th class="n">Km</th><th class="n">Custo</th><th>Oficina</th><th>Obs.</th><th></th></tr></thead><tbody>
+      ${l.map(o => `<tr data-id="${esc(o.id)}"><td class="m">${fD(o.dataBaixa)}</td><td class="m"><b>${esc(o.placa)}</b></td><td>${esc(o.servico)}</td><td class="mu" style="font-size:10.5px">${esc(o.tipo)}</td><td class="n">${o.kmBaixa ? fN(o.kmBaixa) : '—'}</td><td class="n">${o.custo ? fR(o.custo) : '—'}</td><td>${esc(o.oficina || '—')}</td><td class="mu" style="max-width:200px">${esc(o.obs)}</td><td><button class="btn ghost sm" data-del title="Excluir">${ic('trash', 'width:12px')}</button></td></tr>`).join('') || '<tr><td colspan="9"><div class="empty">Nenhum serviço concluído.</div></td></tr>'}
+      </tbody></table></div>`;
+    $('#mnHq').oninput = e => { MN.hq = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; pintarMN(); $('#mnHq').focus(); $('#mnHq').setSelectionRange(pos, pos); };
+    $('#mnHcsv').onclick = () => baixarCSV('historico-manutencao.csv', [['Data', 'Placa', 'Serviço', 'Tipo', 'Km', 'Custo', 'Oficina', 'Obs']].concat(l.map(o => [fD(o.dataBaixa), o.placa, o.servico, o.tipo, o.kmBaixa, fN(o.custo, 2), o.oficina, o.obs])));
+    $('tbody', box).onclick = async e => { const tr = e.target.closest('tr[data-id]'); if (!tr || !e.target.closest('[data-del]')) return; if (!await confirmar('Excluir registro', 'Excluir este serviço do histórico?', 'Excluir')) return; try { await api('excluirOS', { id: tr.dataset.id }); toast('Excluído', 's'); rota(true, true); } catch (err) { toast(err.message, 'e'); } };
+  } else {
+    MN.pq = MN.pq || '';
+    const l = d.pneus.filter(p => (!MN.pq || [p.fogo, p.placa, p.marca, p.posicao, p.status].join(' ').toLowerCase().includes(MN.pq)) && (S.placa === 'all' || p.placa === S.placa))
+      .sort((a, b) => String(a.placa || 'zz').localeCompare(String(b.placa || 'zz')) || String(a.posicao).localeCompare(String(b.posicao)));
+    box.innerHTML = `<div class="mn-fil"><input class="inp" id="mnPq" placeholder="Buscar fogo, placa, marca ou status" value="${esc(MN.pq)}" style="width:260px"><span class="mu" style="margin-left:auto">${l.filter(p => p.status === 'Rodando').length} rodando · ${l.filter(p => p.status === 'Estoque').length} em estoque · ${l.filter(p => p.status === 'Recapagem').length} em recapagem</span></div>
+      <div class="panel scroll"><table class="t"><thead><tr><th>Fogo</th><th>Marca / medida</th><th>Veículo</th><th>Posição</th><th class="n">Km rodado</th><th style="width:130px">Vida útil</th><th class="n">Sulco</th><th>Status</th><th></th></tr></thead><tbody>
+      ${l.map(p => { const rod = p.status === 'Rodando' && p.placa && N(p.kmInstalacao) ? kmAtual(p.placa) - N(p.kmInstalacao) : 0; const vida = N(p.vidaKm) ? rod / N(p.vidaKm) : 0; const cor = vida > .9 || N(p.sulcoMm) && N(p.sulcoMm) <= 3 ? 'var(--er)' : vida > .75 ? 'var(--wa)' : 'var(--ok)'; return `<tr data-id="${esc(p.id)}"><td class="m"><b>${esc(p.fogo)}</b></td><td>${esc(p.marca)} <span class="mu">${esc(p.medida)}</span></td><td class="m">${esc(p.placa || '—')}</td><td class="m">${esc(p.posicao || '—')}</td><td class="n">${rod ? fN(rod) + ' km' : '—'}</td><td>${rod ? `<div class="mono" style="font-size:10.5px">${fN(vida * 100)}%</div><div class="bar"><i style="width:${Math.min(100, vida * 100)}%;background:${cor}"></i></div>` : '<span class="mu">—</span>'}</td><td class="n ${N(p.sulcoMm) && N(p.sulcoMm) <= 3 ? 'er' : ''}">${p.sulcoMm ? p.sulcoMm + ' mm' : '—'}</td><td>${esc(p.status)}</td><td><button class="btn ghost sm" data-ed>${ic('edit', 'width:12px')}</button></td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">Nenhum pneu cadastrado.</div></td></tr>'}
+      </tbody></table></div>`;
+    $('#mnPq').oninput = e => { MN.pq = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; pintarMN(); $('#mnPq').focus(); $('#mnPq').setSelectionRange(pos, pos); };
+    $('tbody', box).onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.target.closest('[data-ed]')) editarPneu(d.pneus.find(p => String(p.id) === tr.dataset.id)); };
+  }
+}
+function proximaPorIntervalo(placa, tipoId, kmBase, dataBase) {
+  const v = veic(placa) || {};
+  const its = MN.d.intervalos.filter(i => String(i.tipoId) === String(tipoId));
+  const it = its.find(i => i.aplicaA === placa) || its.find(i => i.aplicaA && i.aplicaA === v.categoria) || its.find(i => !i.aplicaA || i.aplicaA === '*');
+  if (!it) return {};
+  return { kmProxima: N(it.km) ? N(kmBase) + N(it.km) : '', dataProxima: N(it.dias) ? N(dataBase) + N(it.dias) * D : '' };
+}
+function editarOS(o) {
+  const d = MN.d, novo = !o.id;
+  const placas = S.boot.veiculos.map(v => v.placa).sort();
+  const pl = o.placa || (S.placa !== 'all' ? S.placa : placas[0]);
+  modal({
+    titulo: novo ? 'Nova O.S.' : 'Editar O.S. — ' + o.placa,
+    html: `<div class="g2">${campo('Veículo', sel('placa', placas, pl))}${campo('Serviço', sel('tipoId', d.tipos.map(t => [t.id, t.nome]), o.tipoId))}
+      ${campo('Tipo', sel('tipo', ['PREVENTIVA', 'CORRETIVA'], o.tipo || 'PREVENTIVA'))}${campo('Status', sel('status', ['Agendado', 'Concluído'], o.status || 'Agendado'))}
+      ${campo('Último km', inp('kmUltimo', o.kmUltimo || (novo ? kmAtual(pl) : ''), 'inputmode="numeric"'))}${campo('Última data', `<input type="date" class="inp" name="dataUltimo" value="${o.dataUltimo ? isoDia(N(o.dataUltimo)) : isoDia(Date.now())}">`)}
+      ${campo('Próxima (km)', inp('kmProxima', o.kmProxima, 'inputmode="numeric" placeholder="pelo intervalo"'))}${campo('Próxima (data)', `<input type="date" class="inp" name="dataProxima" value="${o.dataProxima ? isoDia(N(o.dataProxima)) : ''}">`)}</div>
+      ${campo('Observação', `<textarea class="inp" name="obs" rows="2">${esc(o.obs)}</textarea>`)}
+      <div class="mu" style="font-size:11px">Deixe "Próxima" em branco para calcular pelo intervalo cadastrado do serviço.</div>`,
+    extra: novo ? '' : `<button class="btn dan" type="button" id="osDel">${ic('trash')}Excluir</button>`,
+    depois: (bg, fechar) => { const b = $('#osDel', bg); if (b) b.onclick = async () => { fechar(); if (await confirmar('Excluir O.S.', 'Excluir esta O.S.?', 'Excluir')) { await api('excluirOS', { id: o.id }); toast('Excluída', 's'); rota(true, true); } }; },
+    salvar: async f => {
+      const t = d.tipos.find(x => String(x.id) === String(f.tipoId)) || {};
+      const nv = Object.assign({}, o, { placa: f.placa, tipoId: f.tipoId, servico: t.nome, tipo: f.tipo, status: f.status, kmUltimo: N(f.kmUltimo) || '', dataUltimo: deIso(f.dataUltimo) || '', kmProxima: N(f.kmProxima) || '', dataProxima: deIso(f.dataProxima) || '', obs: f.obs });
+      if (!nv.kmProxima && !nv.dataProxima) Object.assign(nv, proximaPorIntervalo(f.placa, f.tipoId, nv.kmUltimo, nv.dataUltimo || Date.now()));
+      if (!nv.kmProxima && !nv.dataProxima && nv.status === 'Agendado') throw new Error('Informe a próxima (km ou data) ou cadastre um intervalo para esse serviço.');
+      delete nv.c; delete nv.cat;
+      await api('salvarOS', { os: nv }); toast('O.S. salva', 's'); rota(true, true);
+    }
+  });
+}
+function baixarOS(o) {
+  modal({
+    titulo: 'Baixar O.S. — ' + o.placa + ' · ' + o.servico, ok: 'Baixar O.S.',
+    html: `<div class="g2">${campo('Km na execução', inp('kmBaixa', kmAtual(o.placa) || '', 'required inputmode="numeric"'))}${campo('Data', `<input type="date" class="inp" name="dataBaixa" value="${isoDia(Date.now())}" required>`)}
+      ${campo('Custo (R$)', inp('custo', '', 'inputmode="decimal" placeholder="0,00"'))}${campo('Oficina', inp('oficina', ''))}</div>
+      ${campo('Observação', `<textarea class="inp" name="obs" rows="2"></textarea>`)}
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="chk" name="gerarProxima" checked>Gerar a próxima O.S. pelo intervalo do serviço</label>`,
+    salvar: async f => {
+      const r = await api('baixarOS', { id: o.id, kmBaixa: N(f.kmBaixa), dataBaixa: deIso(f.dataBaixa), custo: N(String(f.custo).replace(/\./g, '').replace(',', '.')) || '', oficina: f.oficina, obs: f.obs, gerarProxima: f.gerarProxima });
+      toast(r.proxima ? 'O.S. baixada e próxima agendada' : 'O.S. baixada', 's'); rota(true, true);
+    }
+  });
+}
+function editarPneu(p) {
+  const novo = !p.id, placas = [''].concat(S.boot.veiculos.map(v => v.placa).sort());
+  modal({
+    titulo: novo ? 'Novo pneu' : 'Pneu ' + p.fogo,
+    html: `<div class="g3">${campo('Nº de fogo', inp('fogo', p.fogo, 'required'))}${campo('Marca', inp('marca', p.marca))}${campo('Medida', inp('medida', p.medida || '295/80 R22.5'))}
+      ${campo('Status', sel('status', ['Rodando', 'Estoque', 'Recapagem', 'Descartado'], p.status || 'Rodando'))}${campo('Veículo', sel('placa', placas.map(x => [x, x || '—']), p.placa))}${campo('Posição', inp('posicao', p.posicao, 'placeholder="DE, DD, TEE…"'))}
+      ${campo('Km do veículo na instalação', inp('kmInstalacao', p.kmInstalacao, 'inputmode="numeric"'))}${campo('Data instalação', `<input type="date" class="inp" name="dataInstalacao" value="${p.dataInstalacao ? isoDia(N(p.dataInstalacao)) : ''}">`)}${campo('Vida útil (km)', inp('vidaKm', p.vidaKm || 120000, 'inputmode="numeric"'))}
+      ${campo('Sulco (mm)', inp('sulcoMm', p.sulcoMm, 'inputmode="decimal"'))}</div>${campo('Observação', inp('obs', p.obs))}
+      <div class="mu" style="font-size:11px">Para movimentar o pneu, troque o veículo/posição e informe o km do veículo na nova instalação.</div>`,
+    extra: novo ? '' : `<button class="btn dan" type="button" id="pnDel">${ic('trash')}Excluir</button>`,
+    depois: (bg, fechar) => { const b = $('#pnDel', bg); if (b) b.onclick = async () => { fechar(); if (await confirmar('Excluir pneu', 'Excluir o pneu ' + esc(p.fogo) + '?', 'Excluir')) { await api('excluirPneu', { id: p.id }); toast('Excluído', 's'); rota(true, true); } }; },
+    salvar: async f => {
+      const np = Object.assign({}, p, f, { kmInstalacao: N(f.kmInstalacao) || '', dataInstalacao: deIso(f.dataInstalacao) || '', vidaKm: N(f.vidaKm) || '', sulcoMm: f.sulcoMm });
+      if (np.status !== 'Rodando') { np.placa = ''; np.posicao = ''; }
+      if (np.status === 'Rodando' && np.placa && !np.kmInstalacao) np.kmInstalacao = kmAtual(np.placa);
+      await api('salvarPneu', { pneu: np }); toast('Pneu salvo', 's'); rota(true, true);
+    }
+  });
+}
+function modalIntervalos() {
+  const d = MN.d;
+  const nomeT = id => (d.tipos.find(t => String(t.id) === String(id)) || {}).nome || '?';
+  const linhas = () => d.intervalos.map(i => `<tr data-id="${esc(i.id)}"><td>${esc(nomeT(i.tipoId))}</td><td class="m">${esc(!i.aplicaA || i.aplicaA === '*' ? 'Todos' : i.aplicaA)}</td><td class="n">${i.km ? fN(i.km) + ' km' : '—'}</td><td class="n">${i.dias ? i.dias + ' dias' : '—'}</td><td><button class="btn ghost sm" type="button" data-del>${ic('trash', 'width:12px')}</button></td></tr>`).join('');
+  const cats = [...new Set(S.boot.veiculos.map(v => v.categoria).filter(Boolean))];
+  modal({
+    titulo: 'Intervalos de manutenção', lg: true, ok: 'Adicionar intervalo',
+    html: `<div class="panel scroll" style="max-height:300px"><table class="t"><thead><tr><th>Serviço</th><th>Aplica a</th><th class="n">A cada km</th><th class="n">A cada dias</th><th></th></tr></thead><tbody id="intT">${linhas()}</tbody></table></div>
+      <div class="mu" style="font-size:11px">O intervalo mais específico vale: placa › categoria do veículo › todos.</div>
+      <div class="g3" style="grid-template-columns:2fr 1.4fr 1fr 1fr">${campo('Serviço', sel('tipoId', d.tipos.map(t => [t.id, t.nome])))}${campo('Aplica a', sel('aplicaA', [['*', 'Todos os veículos']].concat(cats.map(c => [c, 'Categoria: ' + c])).concat(S.boot.veiculos.map(v => [v.placa, 'Placa: ' + v.placa]))))}${campo('Km', inp('km', '', 'inputmode="numeric"'))}${campo('Dias', inp('dias', '', 'inputmode="numeric"'))}</div>`,
+    depois: bg => { $('#intT', bg).onclick = async e => { const tr = e.target.closest('tr[data-id]'); if (!tr || !e.target.closest('[data-del]')) return; await api('excluirIntervalo', { id: tr.dataset.id }); d.intervalos = d.intervalos.filter(i => String(i.id) !== tr.dataset.id); $('#intT', bg).innerHTML = linhas(); }; },
+    salvar: async (f, bg) => {
+      if (!N(f.km) && !N(f.dias)) throw new Error('Informe km ou dias');
+      const r = await api('salvarIntervalo', { intervalo: { tipoId: f.tipoId, aplicaA: f.aplicaA, km: N(f.km) || '', dias: N(f.dias) || '' } });
+      d.intervalos.push(r); $('#intT', bg).innerHTML = linhas(); $$('[name=km],[name=dias]', bg).forEach(x => x.value = ''); toast('Intervalo adicionado', 's');
+      return false;
+    }
+  });
+}
+function modalTipos() {
+  const d = MN.d;
+  const linhas = () => d.tipos.map(t => `<tr data-id="${esc(t.id)}"><td>${esc(t.nome)}</td><td>${esc(t.categoria)}</td><td class="mu">${esc(t.tipo)}</td><td><button class="btn ghost sm" type="button" data-del>${ic('trash', 'width:12px')}</button></td></tr>`).join('');
+  modal({
+    titulo: 'Tipos de serviço', lg: true, ok: 'Adicionar tipo',
+    html: `<div class="panel scroll" style="max-height:300px"><table class="t"><thead><tr><th>Serviço</th><th>Categoria</th><th>Tipo</th><th></th></tr></thead><tbody id="tpT">${linhas()}</tbody></table></div>
+      <div class="g3">${campo('Nome', inp('nome', ''))}${campo('Categoria', inp('categoria', '', 'list="tpCats" placeholder="Motor, Freios, Pneus…"'))}${campo('Tipo', sel('tipo', ['PREVENTIVA', 'CORRETIVA']))}</div>
+      <datalist id="tpCats">${[...new Set(d.tipos.map(t => t.categoria))].map(c => `<option value="${esc(c)}">`).join('')}</datalist>`,
+    depois: bg => { $('#tpT', bg).onclick = async e => { const tr = e.target.closest('tr[data-id]'); if (!tr || !e.target.closest('[data-del]')) return; if (d.os.some(o => String(o.tipoId) === tr.dataset.id && o.status !== 'Concluído')) return toast('Há O.S. pendentes com esse serviço', 'e'); await api('excluirTipo', { id: tr.dataset.id }); d.tipos = d.tipos.filter(t => String(t.id) !== tr.dataset.id); $('#tpT', bg).innerHTML = linhas(); }; },
+    salvar: async (f, bg) => {
+      if (!f.nome) throw new Error('Informe o nome');
+      const r = await api('salvarTipo', { tipo: { nome: f.nome, categoria: f.categoria || 'Geral', tipo: f.tipo } });
+      d.tipos.push(r); $('#tpT', bg).innerHTML = linhas(); $('[name=nome]', bg).value = ''; toast('Tipo adicionado', 's');
+      return false;
+    },
+    onClose: () => { if (S.page === 'manutencao') rota(true, true); }
+  });
+}
+
+/* ============================================================
+ *  PONTOS DE INTERESSE
+ * ============================================================ */
+const PI = { q: '', st: '', cat: '', sug: true };
+async function pgPois(main) {
+  const evs = await api('eventos', { de: Date.now() - 30 * D, ate: Date.now(), placa: 'all' });
+  S.lastLoad = Date.now();
+  PI.pars = evs.filter(e => e.tipo === 'PAR');
+  main.innerHTML = `<style>
+  .pi-g{display:grid;grid-template-columns:minmax(260px,.36fr) minmax(0,1fr);gap:8px;height:calc(100vh - 230px - ${isDemo() ? 22 : 0}px);min-height:460px}
+  @media(max-width:900px){.pi-g{grid-template-columns:1fr;height:auto}.pi-l{max-height:60vh}.pi-r{height:auto}.pi-map{height:380px;flex:none!important}}
+  .pi-l{display:flex;flex-direction:column;min-height:0}
+  .pi-l h4{display:flex;margin:0;padding:8px 9px;border-bottom:1px solid var(--bd);font-size:11.5px}
+  .pc{padding:8px 9px;border-bottom:1px solid var(--bd);cursor:pointer}
+  .pc:hover{background:#14161a}
+  .pc .nm{display:flex;align-items:center;gap:7px;font-weight:600;font-size:12px}
+  .pc .mt{color:var(--mu);font-size:10.5px;margin-left:21px}
+  .pc .co{font-family:var(--mono);font-size:10.5px;color:var(--mu);margin:3px 0 0 21px}
+  .pc .pr{font:500 10.5px var(--mono);color:var(--ok);margin:3px 0 0 21px}
+  .pc .ac{display:flex;justify-content:flex-end;gap:2px;margin-top:4px}
+  .pc.off{opacity:.55}
+  .pi-r{display:flex;flex-direction:column;gap:8px;min-height:0}
+  .pi-map{flex:1.35;position:relative;overflow:hidden;min-height:260px}
+  .pi-map .mp{position:absolute;inset:0}
+  .sg{flex:1;display:flex;flex-direction:column;min-height:0}
+  .sg h4{display:flex;align-items:center;gap:6px;margin:0;padding:8px 10px;border-bottom:1px solid var(--bd);font-size:11.5px;cursor:pointer}
+  .sgi{display:flex;align-items:flex-end;gap:8px;padding:8px 10px;border-bottom:1px solid var(--bd)}
+  </style>
+  <div class="ph"><div><h2>${ic('pin', 'color:var(--mu)')}Pontos de Interesse</h2><p>Geofences para identificar paradas e conciliar viagens da frota.</p></div><button class="btn pri" id="piNovo" style="margin-left:auto">${ic('plus')}Novo POI</button></div>
+  <div class="kpis" id="piK"></div>
+  <div class="panel filters" style="grid-template-columns:minmax(0,1fr) 120px 120px;display:grid;gap:10px;padding:8px 10px">
+    ${campo('Buscar local', `<input class="inp" id="piQ" placeholder="Nome, categoria ou coordenadas" value="${esc(PI.q)}">`)}
+    ${campo('Status', `<select class="inp" id="piSt"><option value="">Todos</option><option value="a">Ativos</option><option value="i">Inativos</option></select>`)}
+    ${campo('Categoria', `<select class="inp" id="piCat"></select>`)}
+  </div>
+  <div class="pi-g">
+    <div class="panel pi-l"><h4>Locais cadastrados<span class="mu mono" id="piCnt" style="margin-left:auto;font-weight:400"></span></h4><div class="scroll" style="flex:1" id="piL"></div></div>
+    <div class="pi-r">
+      <div class="panel pi-map"><div class="mp" id="piMap"></div></div>
+      <div class="panel sg" id="piSg"></div>
+    </div>
+  </div>`;
+  $('#piSt').value = PI.st;
+  $('#piNovo').onclick = () => editarPoi({});
+  $('#piQ').oninput = e => { PI.q = e.target.value.trim().toLowerCase(); pintarPI(); };
+  $('#piSt').onchange = e => { PI.st = e.target.value; pintarPI(); };
+  $('#piCat').onchange = e => { PI.cat = e.target.value; pintarPI(); };
+  const mp = criarMapa($('#piMap'));
+  if (mp) { mapas.push(mp); PI.map = mp; PI.camada = L.layerGroup().addTo(mp); PI.camVeic = L.layerGroup().addTo(mp); PI.enq = false; }
+  pintarPI();
+}
+function presentes(p) {
+  return S.boot.veiculos.filter(v => v.lat && Date.now() - N(v.ultimaPosicao) < 12 * H && hav({ lat: N(v.lat), lng: N(v.lng) }, { lat: N(p.lat), lng: N(p.lng) }) * 1000 <= N(p.raio || 600)).map(v => v.placa);
+}
+function sugestoes() {
+  const pois = S.boot.pois.filter(p => sim(p.ativo));
+  const g = {};
+  PI.pars.filter(e => e.lat && N(e.durMin) >= 20 && !e.poiId).forEach(e => {
+    const lat = N(e.lat), lng = N(e.lng);
+    if (pois.some(p => hav({ lat, lng }, { lat: N(p.lat), lng: N(p.lng) }) * 1000 <= N(p.raio || 600))) return;
+    const k = Math.round(lat / .006) + '|' + Math.round(lng / .006);
+    const c = g[k] = g[k] || { lat: 0, lng: 0, n: 0, min: 0, placas: new Set(), nomes: [] };
+    c.lat += lat; c.lng += lng; c.n++; c.min += N(e.durMin); c.placas.add(e.placa); c.nomes.push(e.origem);
+  });
+  return Object.values(g).filter(c => c.n >= 2).map(c => Object.assign(c, { lat: c.lat / c.n, lng: c.lng / c.n, nome: moda(c.nomes) })).sort((a, b) => b.min - a.min).slice(0, 40);
+}
+function pintarPI() {
+  const pois = S.boot.pois;
+  const cats = [...new Set(pois.map(p => p.categoria).filter(Boolean))].sort();
+  $('#piCat').innerHTML = `<option value="">Todas (${pois.length})</option>` + cats.map(c => `<option${PI.cat === c ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  const ativos = pois.filter(p => sim(p.ativo));
+  const pres = {}; let nPres = new Set();
+  pois.forEach(p => { pres[p.id] = sim(p.ativo) ? presentes(p) : []; pres[p.id].forEach(x => nPres.add(x)); });
+  const parPoi = {}; PI.pars.forEach(e => { if (e.poiId) parPoi[e.poiId] = (parPoi[e.poiId] || 0) + 1; });
+  const sug = sugestoes();
+  $('#piK').innerHTML = `<div class="kpi"><small>Geofences</small><b>${pois.length} · ${ativos.length} ativos</b></div><div class="kpi"><small>Presentes agora</small><b class="ok">${nPres.size} veículos</b></div><div class="kpi"><small>Paradas · 30 dias</small><b>${fN(PI.pars.length)}</b></div><div class="kpi"><small>Sugestões GPS</small><b>${sug.length}</b></div>`;
+  const l = pois.filter(p => (!PI.q || [p.nome, p.categoria, p.lat, p.lng].join(' ').toLowerCase().includes(PI.q)) && (!PI.st || (PI.st === 'a') === sim(p.ativo)) && (!PI.cat || p.categoria === PI.cat))
+    .sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+  $('#piCnt').textContent = `${l.length} / ${pois.length}`;
+  $('#piL').innerHTML = l.map(p => { const cor = CORES_CAT[p.categoria] || CORES_CAT.Outro; return `<div class="pc ${sim(p.ativo) ? '' : 'off'}" data-id="${esc(p.id)}">
+    <div class="nm"><span style="color:${cor}">${ic(ICON_CAT[p.categoria] || 'pin')}</span>${esc(p.nome)}${sim(p.ancora) ? '<span class="chip c-par" title="Início/fim de viagem automática" style="margin-left:auto">ÂNCORA</span>' : ''}</div>
+    <div class="mt">${esc(p.categoria || 'Outro')} · ${sim(p.ativo) ? 'Ativo' : 'Inativo'}</div>
+    <div class="co">${N(p.lat).toFixed(4)}, ${N(p.lng).toFixed(4)}&nbsp;&nbsp;Raio ${fN(p.raio)} m${parPoi[p.id] ? `&nbsp;&nbsp;${parPoi[p.id]} paradas` : ''}</div>
+    ${pres[p.id].length ? `<div class="pr">Presentes: ${esc(pres[p.id].join(', '))}</div>` : ''}
+    <div class="ac"><a class="btn ghost sm" href="https://www.google.com/maps?q=${N(p.lat)},${N(p.lng)}" target="_blank" rel="noopener" title="Abrir no Google Maps">${ic('ext', 'width:12px')}</a><button class="btn ghost sm" data-tg title="${sim(p.ativo) ? 'Desativar' : 'Ativar'}">${ic('power', 'width:12px')}</button><button class="btn sm" data-ed>${ic('edit', 'width:12px')}Editar</button></div></div>`; }).join('') || '<div class="empty">Nenhum local encontrado.</div>';
+  $('#piL').onclick = async e => {
+    const c = e.target.closest('.pc'); if (!c || e.target.closest('a')) return;
+    const p = pois.find(x => String(x.id) === c.dataset.id);
+    if (e.target.closest('[data-ed]')) return editarPoi(p);
+    if (e.target.closest('[data-tg]')) { try { await api('salvarPoi', { poi: Object.assign({}, p, { ativo: sim(p.ativo) ? '' : 'SIM' }) }); await recarregarPois(); toast(sim(p.ativo) ? 'POI desativado' : 'POI ativado', 's'); } catch (err) { toast(err.message, 'e'); } return; }
+    if (PI.map) PI.map.flyTo([N(p.lat), N(p.lng)], 15, { duration: .6 });
+  };
+  // mapa
+  if (PI.map) {
+    PI.camada.clearLayers(); PI.camVeic.clearLayers();
+    const b = [];
+    l.forEach(p => {
+      const cor = CORES_CAT[p.categoria] || CORES_CAT.Outro, ll = [N(p.lat), N(p.lng)]; b.push(ll);
+      L.circle(ll, { radius: N(p.raio || 600), color: cor, weight: 1, fillOpacity: sim(p.ativo) ? .12 : .04, dashArray: sim(p.ativo) ? null : '4 4' }).addTo(PI.camada);
+      L.circleMarker(ll, { radius: 6, color: '#111', weight: 2, fillColor: cor, fillOpacity: sim(p.ativo) ? 1 : .4 }).bindTooltip(`<b>${esc(p.nome)}</b><br>${esc(p.categoria)} · raio ${fN(p.raio)} m`).on('click', () => editarPoi(p)).addTo(PI.camada);
+    });
+    S.boot.veiculos.filter(v => v.lat).forEach(v => {
+      L.circleMarker([N(v.lat), N(v.lng)], { radius: 4, color: '#fff', weight: 1.5, fillColor: statusVeic(v) === 'on' ? '#22c55e' : '#5d626c', fillOpacity: 1 }).bindTooltip(`<b>${esc(v.placa)}</b> ${esc(v.motorista || '')}<br>${fDH(v.ultimaPosicao)}`).addTo(PI.camVeic);
+    });
+    sug.forEach(s => L.circleMarker([s.lat, s.lng], { radius: 5, color: '#f59e0b', weight: 2, fillColor: '#f59e0b', fillOpacity: .25, dashArray: '2 2' }).bindTooltip(`Sugestão: ${esc(s.nome)}<br>${s.n} paradas`).addTo(PI.camada));
+    if (!PI.enq && b.length) { PI.map.fitBounds(b, { padding: [30, 30] }); PI.enq = true; }
+  }
+  // sugestões
+  $('#piSg').innerHTML = `<h4 id="piSgH">${ic('bulb', 'color:var(--wa)')}Sugestões de geofences <span class="mu mono" style="font-weight:400">${sug.length}</span><span style="margin-left:auto">${ic(PI.sug ? 'up' : 'down')}</span></h4>
+    ${PI.sug ? `<div class="scroll" style="flex:1">${sug.map((s, i) => `<div class="sgi" data-i="${i}"><div style="flex:1"><div class="mono" style="font-weight:600">${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</div><div class="mu" style="font-size:10.5px">${esc(s.nome)} · ${fDurD(s.min)} acumulado · ${s.n} paradas · ${s.placas.size} veículo${s.placas.size > 1 ? 's' : ''}</div><div class="mono mu2" style="font-size:10.5px">${esc([...s.placas].join(', '))}</div></div><button class="btn ghost sm" data-v title="Ver no mapa">${ic('map', 'width:12px')}</button><button class="btn sm" data-c>${ic('plus', 'width:12px')}Criar POI</button></div>`).join('') || '<div class="empty">Nenhuma sugestão. Paradas recorrentes fora dos POIs aparecem aqui.</div>'}</div>` : ''}`;
+  $('#piSgH').onclick = () => { PI.sug = !PI.sug; pintarPI(); };
+  $('#piSg').onclick = e => { const it = e.target.closest('.sgi'); if (!it) return; const s = sug[it.dataset.i]; if (e.target.closest('[data-v]') && PI.map) PI.map.flyTo([s.lat, s.lng], 15, { duration: .6 }); if (e.target.closest('[data-c]')) editarPoi({ lat: s.lat.toFixed(5), lng: s.lng.toFixed(5), nome: /\//.test(s.nome) ? '' : s.nome, raio: 500, ativo: 'SIM' }); };
+}
+async function recarregarPois() { S.boot = await api('bootstrap'); pintarPI(); }
+function editarPoi(p) {
+  const novo = !p.id;
+  modal({
+    titulo: novo ? 'Novo POI' : 'Editar POI', lg: true,
+    html: `<div class="g2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)"><div style="display:grid;gap:10px;align-content:start">
+      ${campo('Nome', inp('nome', p.nome, 'required placeholder="Ex.: Granja São José"'))}
+      <div class="g2">${campo('Categoria', sel('categoria', CATEGORIAS, p.categoria || 'Cliente'))}${campo('Raio (m)', inp('raio', p.raio || 600, 'inputmode="numeric"'))}</div>
+      <div class="g2">${campo('Latitude', inp('lat', p.lat, 'required inputmode="decimal"'))}${campo('Longitude', inp('lng', p.lng, 'required inputmode="decimal"'))}</div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="chk" name="ativo" ${novo || sim(p.ativo) ? 'checked' : ''}>Ativo</label>
+      <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="chk" name="ancora" ${sim(p.ancora) ? 'checked' : ''} style="margin-top:2px"><span>Âncora de viagem<br><span class="mu" style="font-size:11px">Viagens automáticas começam e terminam aqui (ex.: base, frigorífico, cliente de origem).</span></span></label>
+      ${campo('Observação', inp('obs', p.obs))}
+    </div><div><label class="lbl">Clique no mapa para posicionar</label><div id="poiMap" style="height:330px;border-radius:6px;overflow:hidden;position:relative;border:1px solid var(--bd2)"></div></div></div>`,
+    extra: novo ? '' : `<button class="btn dan" type="button" id="poiDel">${ic('trash')}Excluir</button>`,
+    depois: (bg, fechar) => {
+      const b = $('#poiDel', bg);
+      if (b) b.onclick = async () => { fechar(); if (await confirmar('Excluir POI', `Excluir <b>${esc(p.nome)}</b>? Paradas antigas continuam com o nome gravado.`, 'Excluir')) { await api('excluirPoi', { id: p.id }); await recarregarPois(); toast('POI excluído', 's'); } };
+      const m = criarMapa($('#poiMap', bg)); if (!m) return;
+      const fLat = $('[name=lat]', bg), fLng = $('[name=lng]', bg), fR = $('[name=raio]', bg);
+      let circ = null, mk = null;
+      const desenhar = (centralizar) => {
+        const la = N(String(fLat.value).replace(',', '.')), lo = N(String(fLng.value).replace(',', '.'));
+        if (!la || !lo) return;
+        if (circ) circ.remove(); if (mk) mk.remove();
+        circ = L.circle([la, lo], { radius: N(fR.value) || 600, color: '#3b82f6', weight: 1.5, fillOpacity: .15 }).addTo(m);
+        mk = L.circleMarker([la, lo], { radius: 6, color: '#fff', weight: 2, fillColor: '#3b82f6', fillOpacity: 1 }).addTo(m);
+        if (centralizar) m.setView([la, lo], 15);
+      };
+      S.boot.pois.filter(x => x.id !== p.id).forEach(x => L.circle([N(x.lat), N(x.lng)], { radius: N(x.raio || 600), color: '#8a8f99', weight: 1, fillOpacity: .05, interactive: false }).addTo(m));
+      if (p.lat) desenhar(true); else { const vs = S.boot.veiculos.filter(v => v.lat); if (vs.length) m.setView([N(vs[0].lat), N(vs[0].lng)], 9); }
+      m.on('click', e => { fLat.value = e.latlng.lat.toFixed(5); fLng.value = e.latlng.lng.toFixed(5); desenhar(false); });
+      [fLat, fLng, fR].forEach(x => x.oninput = () => desenhar(false));
+      setTimeout(() => m.invalidateSize(), 150);
+    },
+    salvar: async f => {
+      const poi = Object.assign({}, p, { nome: f.nome, categoria: f.categoria, raio: N(f.raio) || 600, lat: N(String(f.lat).replace(',', '.')), lng: N(String(f.lng).replace(',', '.')), ativo: f.ativo ? 'SIM' : '', ancora: f.ancora ? 'SIM' : '', obs: f.obs });
+      if (!poi.lat || !poi.lng || Math.abs(poi.lat) > 90 || Math.abs(poi.lng) > 180) throw new Error('Coordenadas inválidas');
+      await api('salvarPoi', { poi }); await recarregarPois(); toast('POI salvo. Paradas novas passam a usar esse nome no próximo processamento.', 's');
+    }
+  });
+}
+
+/* ---------- início ---------- */
+(async () => {
+  if (GAS || API_URL) $('#lgSrv').classList.add('hide');
+  if (S.token && S.user) await iniciar(); else telaLogin();
+})();
+}
+
+</script>
+</body>
+</html>
